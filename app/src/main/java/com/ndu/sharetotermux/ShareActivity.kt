@@ -97,6 +97,11 @@ class ShareActivity : Activity() {
         }
 
         try {
+            // Open Termux's main screen first (starts it if it is not running),
+            // so the user sees the session the command runs in.
+            packageManager.getLaunchIntentForPackage(TERMUX_PACKAGE)?.let {
+                startActivity(it)
+            }
             startService(runIntent)
             toast(getString(R.string.sent_to_termux))
         } catch (e: SecurityException) {
