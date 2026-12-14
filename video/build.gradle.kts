@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.ndu.sharetotermux"
+    namespace = "com.ndu.sharetotermux.video"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.ndu.sharetotermux"
+        applicationId = "com.ndu.sharetotermux.video"
         minSdk = 24
         targetSdk = 34
         versionCode = 1
@@ -28,4 +28,8 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+}
+
+dependencies {
+    implementation(project(":shared"))
 }

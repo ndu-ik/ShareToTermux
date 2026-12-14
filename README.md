@@ -1,51 +1,78 @@
 # Share to Termux
 
-A minimal Android app that adds itself to the share sheet for text. When you
-share a link, it extracts the first `http(s)://` URL and runs
-`~/bin/yt-share.sh <URL>` inside Termux.
+Two Android share apps that send YouTube links to a background download queue in Termux:
 
-## How it works
+- **Video to Termux** (`video/`): adds links to the video queue (MKV, resolution from config).
+- **Audio to Termux** (`audio/`): adds links to the audio queue (MP3).
 
-1. You share a link (for example from the YouTube app) and pick **Share to Termux**.
-2. The app finds the first URL in the shared text.
-3. It sends a RUN_COMMAND intent to Termux, which opens a terminal session and runs:
-   `/data/data/com.termux/files/home/bin/yt-share.sh "<URL>"`
-4. `yt-share.sh` pipes the link into `~/Download/ter2-audio.sh`.
+Sharing a link adds it to the queue and returns straight away. No Termux window opens. A background worker downloads the files, and Android notifications report progress.
 
-## Setup (once)
+## Install
 
-1. Install **Termux** (the F-Droid build is recommended).
-2. In Termux, allow external apps:
-   ```sh
-   mkdir -p ~/.termux
-   echo "allow-external-apps = true" >> ~/.termux/termux.properties
-   termux-reload-settings
-   ```
-3. Confirm the script exists and is executable:
-   ```sh
-   chmod +x ~/bin/yt-share.sh
-   ```
-4. Install this app (see Build below), open it once, and grant the
-   **Termux: Run commands** permission when Android asks. If it does not
-   ask, go to Android Settings → Apps → Share to Termux → Permissions, or
-   check the Termux permission in Settings → Apps → Termux.
-
-## Build
-
-Open the project in Android Studio (Ladybug or newer), or from the command line with a local Gradle 8.7+:
+### 1. Termux packages
 
 ```sh
-gradle assembleDebug
+pkg install yt-dlp ffmpeg nodejs curl termux-api git
 ```
 
-The APK is in `app/build/outputs/apk/debug/`.
+Also install the **Termux:API** app (F-Droid), and allow it to send notifications (Android 13+).
 
-GitHub Actions also builds the APK on every push to `main` (see `.github/workflows/build.yml`). Download it from the workflow run's **Artifacts** section.
+### 2. Allow Termux to run commands from other apps
+
+```sh
+mkdir -p ~/.termux
+echo "allow-external-apps = true" >> ~/.termux/termux.properties
+termux-reload-settings
+```
+
+### 3. Put the scripts in ~/Download
+
+```sh
+git clone https://github.com/ndu-ik/ShareToTermux ~/ShareToTermux
+mkdir -p ~/Download
+cp ~/ShareToTermux/scripts/*.sh ~/Download/
+chmod +x ~/Download/*.sh
+```
+
+Files:
+
+| File | Purpose |
+|---|---|
+| `ytq-lib.sh` | shared helpers (config, queue file, notifications) |
+| `ytq-add.sh` | adds a link to the queue (called by the apps) |
+| `ytq-worker.sh` | background worker: downloads, auto pause/retry, notifications |
+| `ytq-ctl.sh` | terminal control: status, limits, pause, resume, retry, history |
+| `ter2.sh` | video downloader (interactive, or `--app` for the queue) |
+| `ter2-audio.sh` | audio downloader (interactive, or `--app` for the queue) |
+
+The config file `~/.yt-dlp-helper/ytq.conf` is created on first use:
+
+```
+RESOLUTION=480      default video resolution
+QUEUE_AUDIO=2       simultaneous audio downloads
+QUEUE_VIDEO=2       simultaneous video downloads
+AUTO=1              auto pause on connection errors, resume when online
+```
+
+Change it by hand, or with `ytq-ctl.sh`:
+
+```sh
+~/Download/ytq-ctl.sh set q 3        # both queues
+~/Download/ytq-ctl.sh set q a 2      # audio only
+~/Download/ytq-ctl.sh set q v 4      # video only
+~/Download/ytq-ctl.sh set r 720      # default resolution
+~/Download/ytq-ctl.sh status
+```
+
+### 4. Install the apps
+
+Build with GitHub Actions (download the APKs from the latest run's **Artifacts**), or build locally with `gradle assembleDebug`. Install both APKs. If an older "Share to Termux" app is installed, uninstall it first.
+
+Open either app once and allow the "Termux: Run commands" permission when asked.
 
 ## Notes
 
-- The script path is fixed to `~/bin/yt-share.sh`. Change `SCRIPT_PATH` in
-  `ShareActivity.kt` if yours is elsewhere.
-- The app does not show any UI; it finishes immediately after handing off to Termux.
-- If nothing happens, check that `allow-external-apps` is set and that the
-  permission was granted.
+- `~/Download/yt-share.sh` is no longer used by the apps. It can be deleted.
+- The original `ytq.sh` (interactive) still works from a terminal, but it uses its own in-memory queue and is not connected to the apps.
+- Logs: `~/.yt-dlp-helper/worker.log` and per-job logs in `~/.yt-dlp-helper/queue/logs/`.
+- History: `ytq-ctl.sh history`.

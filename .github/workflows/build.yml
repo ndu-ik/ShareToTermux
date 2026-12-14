@@ -31,4 +31,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: share-to-termux-debug
-          path: app/build/outputs/apk/debug/*.apk
+          path: |
+            video/build/outputs/apk/debug/*.apk
+            audio/build/outputs/apk/debug/*.apk

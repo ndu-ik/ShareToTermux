@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Required to ask Termux to run a command. Termux also needs
+    <!-- Needed to ask Termux to run a command. Termux also needs
          allow-external-apps=true in ~/.termux/termux.properties. -->
     <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
 
@@ -13,7 +13,7 @@
 
         <!-- Transparent, no-UI activity that appears in the share sheet. -->
         <activity
-            android:name=".ShareActivity"
+            android:name=".VideoShareActivity"
             android:exported="true"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">

@@ -1,0 +1,138 @@
+#!/data/data/com.termux/files/usr/bin/bash
+# =============================================================================
+# ytq-lib.sh — shared helpers for the queue scripts. Sourced, not run directly.
+# =============================================================================
+
+YTQ_BIN="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+YTQ_HOME="$HOME/.yt-dlp-helper"
+YTQ_CONF="$YTQ_HOME/ytq.conf"
+YTQ_QDIR="$YTQ_HOME/queue"
+YTQ_QFILE="$YTQ_QDIR/queue.tsv"
+YTQ_LOGDIR="$YTQ_QDIR/logs"
+YTQ_LOCK="$YTQ_QDIR/queue.lock"
+YTQ_WLOCK="$YTQ_QDIR/worker.lock"
+YTQ_HISTORY="$YTQ_HOME/ytq_history.log"
+YTQ_RETRY_RE='HTTP Error 429|Too Many Requests|Retrying|timed out|Connection reset|Network is unreachable|Temporary failure in name resolution'
+
+mkdir -p "$YTQ_LOGDIR"
+touch "$YTQ_QFILE" "$YTQ_HISTORY"
+
+# ---- config -----------------------------------------------------------------
+# Defaults, overridden by ytq.conf. The file is created on first use.
+ytq_load_config() {
+    RESOLUTION=480 QUEUE_AUDIO=2 QUEUE_VIDEO=2 AUTO=1
+    PING_URL="https://www.google.com" PING_EVERY=10 RETRY_DELAY=5 DONE_DELAY=10
+    if [[ ! -f "$YTQ_CONF" ]]; then
+        cat > "$YTQ_CONF" <<'CONF'
+# ytq settings. Edit by hand, or use ytq-ctl.sh (e.g. "set q 3", "set r 720").
+RESOLUTION=480
+QUEUE_AUDIO=2
+QUEUE_VIDEO=2
+AUTO=1
+PING_URL=https://www.google.com
+PING_EVERY=10
+RETRY_DELAY=5
+DONE_DELAY=10
+CONF
+    fi
+    local key val
+    while IFS='=' read -r key val; do
+        key="${key//[[:space:]]/}"; val="${val//[[:space:]]/}"
+        case "$key" in
+            RESOLUTION|QUEUE_AUDIO|QUEUE_VIDEO|AUTO|PING_EVERY|RETRY_DELAY|DONE_DELAY)
+                [[ "$val" =~ ^[0-9a-zA-Z]+$ ]] && printf -v "$key" '%s' "$val" ;;
+            PING_URL) [[ -n "$val" ]] && PING_URL="$val" ;;
+        esac
+    done < "$YTQ_CONF"
+}
+
+# Write KEY=VALUE into ytq.conf, replacing any existing line for KEY.
+ytq_set_config() {
+    local key="$1" val="$2" tmp
+    ytq_load_config
+    tmp="$(mktemp)"
+    grep -v "^${key}=" "$YTQ_CONF" > "$tmp" || true
+    echo "${key}=${val}" >> "$tmp"
+    mv "$tmp" "$YTQ_CONF"
+}
+
+# ---- ids and labels -----------------------------------------------------------
+ytq_video_id() {
+    local url="$1"
+    if [[ "$url" =~ (youtube\.com/watch\?.*v=|youtu\.be/|youtube\.com/live/|youtube\.com/shorts/|youtube\.com/embed/|youtube\.com/v/)([a-zA-Z0-9_-]{11}) ]]; then
+        echo "${BASH_REMATCH[2]}"
+    else
+        echo "URL_$(printf '%s' "$url" | sha1sum | cut -c1-8)"
+    fi
+}
+
+ytq_label() { [[ "$1" == audio ]] && echo Audio || echo Video; }
+
+# File name reported by the script for a job, or the URL if not known yet.
+ytq_name() {
+    local f="$YTQ_LOGDIR/$1.name"
+    if [[ -s "$f" ]]; then cat "$f"; else printf '%s' "${Q_URL[$1]:-$1}"; fi
+}
+
+# ---- locks --------------------------------------------------------------------
+# The queue file is changed only while holding this lock.
+ytq_lock()   { exec 9>>"$YTQ_LOCK"; flock 9; }
+ytq_unlock() { exec 9>&-; }
+
+# ---- queue file ---------------------------------------------------------------
+# One line per job, TAB-separated:
+#   key  mode  state  vid  url  pid  ts  auto
+# key   = mode-vid            mode  = audio | video
+# state = queued | running | paused | failed | done
+# ts    = time of last state change (used for retry and cleanup delays)
+# auto  = 1 if auto mode paused this job
+ytq_load() {
+    declare -gA Q_MODE=() Q_STATE=() Q_VID=() Q_URL=() Q_PID=() Q_TS=() Q_AUTO=()
+    declare -ga Q_ORDER=()
+    local key mode state vid url pid ts auto
+    while IFS=$'\t' read -r key mode state vid url pid ts auto; do
+        [[ -n "$key" ]] || continue
+        Q_ORDER+=("$key")
+        Q_MODE[$key]=$mode; Q_STATE[$key]=$state; Q_VID[$key]=$vid
+        Q_URL[$key]=$url; Q_PID[$key]=$pid; Q_TS[$key]=$ts; Q_AUTO[$key]=$auto
+    done < "$YTQ_QFILE"
+}
+
+ytq_save() {
+    local tmp="$YTQ_QFILE.tmp" key
+    declare -A seen=()
+    : > "$tmp"
+    for key in "${Q_ORDER[@]}"; do
+        [[ -n "${Q_STATE[$key]+x}" && -z "${seen[$key]+x}" ]] || continue
+        seen[$key]=1
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$key" "${Q_MODE[$key]}" "${Q_STATE[$key]}" \
+            "${Q_VID[$key]}" "${Q_URL[$key]}" "${Q_PID[$key]:-0}" "${Q_TS[$key]:-0}" "${Q_AUTO[$key]:-0}" >> "$tmp"
+    done
+    mv "$tmp" "$YTQ_QFILE"
+}
+
+# Forget a job completely (used after the done delay).
+ytq_remove() {
+    local key="$1"
+    unset "Q_MODE[$key]" "Q_STATE[$key]" "Q_VID[$key]" "Q_URL[$key]" "Q_PID[$key]" "Q_TS[$key]" "Q_AUTO[$key]"
+    rm -f "${YTQ_LOGDIR:?}/${key:?}.log" "${YTQ_LOGDIR:?}/${key:?}.rc" "${YTQ_LOGDIR:?}/${key:?}.name"
+}
+
+ytq_history() {  # key state
+    printf '%s | %s | %s | %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" "$2" "${Q_URL[$1]:-}" >> "$YTQ_HISTORY"
+}
+
+# ---- notifications ------------------------------------------------------------
+# Needs the Termux:API app and the termux-api package. Silently skipped without them.
+ytq_notify() {  # id-suffix  title  text
+    command -v termux-notification >/dev/null 2>&1 || return 0
+    termux-notification --id "ytq-$1" --title "$2" --content "$3" >/dev/null 2>&1 || true
+}
+
+# ---- worker ---------------------------------------------------------------------
+# Start the background worker unless one is already running.
+ytq_ensure_worker() {
+    if ( exec 8>>"$YTQ_WLOCK"; flock -n 8 ); then
+        nohup bash "$YTQ_BIN/ytq-worker.sh" >> "$YTQ_HOME/worker.log" 2>&1 < /dev/null &
+    fi
+}

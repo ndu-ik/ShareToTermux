@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "ShareToTermux"
-include(":app")
+include(":shared", ":video", ":audio")
