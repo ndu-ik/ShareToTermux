@@ -85,23 +85,17 @@ class ShareActivity : Activity() {
     }
 
     private fun launchTermux(url: String) {
-        // Termux runs yt-share.sh with the link as its argument. yt-share.sh
-        // ends with "Press Enter to close", so the session stays open for the
-        // user to see the download output (background = false).
+        // Termux runs yt-share.sh with the link as its argument in the background,
+        // so no Termux window is opened. Output goes to ~/yt-share.log.
         val runIntent = Intent(ACTION_RUN_COMMAND).apply {
             setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE)
             putExtra(EXTRA_PATH, SCRIPT_PATH)
             putExtra(EXTRA_ARGUMENTS, arrayOf(url))
             putExtra(EXTRA_WORKDIR, WORK_DIR)
-            putExtra(EXTRA_BACKGROUND, false)
+            putExtra(EXTRA_BACKGROUND, true)
         }
 
         try {
-            // Open Termux's main screen first (starts it if it is not running),
-            // so the user sees the session the command runs in.
-            packageManager.getLaunchIntentForPackage(TERMUX_PACKAGE)?.let {
-                startActivity(it)
-            }
             startService(runIntent)
             toast(getString(R.string.sent_to_termux))
         } catch (e: SecurityException) {
