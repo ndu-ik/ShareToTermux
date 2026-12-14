@@ -32,13 +32,15 @@ share a link, it extracts the first `http(s)://` URL and runs
 
 ## Build
 
-Open the project in Android Studio (Ladybug or newer), or from the command line:
+Open the project in Android Studio (Ladybug or newer), or from the command line with a local Gradle 8.7+:
 
 ```sh
-./gradlew assembleDebug
+gradle assembleDebug
 ```
 
 The APK is in `app/build/outputs/apk/debug/`.
+
+GitHub Actions also builds the APK on every push to `main` (see `.github/workflows/build.yml`). Download it from the workflow run's **Artifacts** section.
 
 ## Notes
 
