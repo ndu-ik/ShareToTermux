@@ -17,7 +17,8 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - uses: android-actions/setup-android@v3
+      # ubuntu-latest already includes the Android SDK (ANDROID_HOME) with
+      # licenses accepted, so no SDK setup step is needed.
 
       # Installs Gradle, so the project does not need a Gradle wrapper jar.
       - uses: gradle/actions/setup-gradle@v4
