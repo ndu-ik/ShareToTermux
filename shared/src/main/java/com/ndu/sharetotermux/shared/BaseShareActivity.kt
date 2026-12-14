@@ -32,7 +32,7 @@ abstract class BaseShareActivity : Activity() {
         val url = text?.let { URL_REGEX.find(it)?.value }
 
         if (url == null) {
-            toast(R.string.no_url)
+            toast("No YouTube link found in the shared text.")
             finish()
             return
         }
@@ -58,7 +58,7 @@ abstract class BaseShareActivity : Activity() {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && url != null) {
                 sendToTermux(url)
             } else {
-                toast(R.string.permission_denied)
+                toast("Termux permission was denied, so the link was not sent.")
             }
         }
         finish()
@@ -74,17 +74,17 @@ abstract class BaseShareActivity : Activity() {
         }
         try {
             startService(intent)
-            toast(R.string.queued)
+            toast("Added to the queue.")
         } catch (e: SecurityException) {
             // Usually allow-external-apps is off, or the permission was revoked.
-            toast(R.string.termux_failed)
+            toast("Could not reach Termux. Check the setup steps in the README.")
         } catch (e: ActivityNotFoundException) {
-            toast(R.string.termux_failed)
+            toast("Could not reach Termux. Check the setup steps in the README.")
         }
     }
 
-    private fun toast(resId: Int) {
-        Toast.makeText(this, resId, Toast.LENGTH_SHORT).show()
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
     companion object {
