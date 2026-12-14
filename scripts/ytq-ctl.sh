@@ -6,8 +6,8 @@
 #   ytq-ctl.sh set q N           queue limit for audio AND video
 #   ytq-ctl.sh set q a N         queue limit for audio only
 #   ytq-ctl.sh set q v N         queue limit for video only
-#   ytq-ctl.sh set r N           default video resolution
-#                                (144 240 360 480 720 1080 1440 2160 2k 4k)
+#   ytq-ctl.sh set r N           default video resolution; any number is snapped to
+#                                the nearest standard one (361 -> 360), or 2k / 4k
 #   ytq-ctl.sh pause [KEY|all]   KEY is shown by "status", e.g. video-dQw4w9WgXcQ
 #   ytq-ctl.sh resume [KEY|all]
 #   ytq-ctl.sh retry [KEY|all]   run failed jobs now instead of waiting
@@ -27,9 +27,29 @@ case "$cmd" in
         elif [[ "${1:-}" == q && "${2:-}" =~ ^[av]$ && "${3:-}" =~ ^[1-9][0-9]*$ ]]; then
             if [[ "$2" == a ]]; then ytq_set_config QUEUE_AUDIO "$3"; echo "Queue limit: audio=$3"
             else ytq_set_config QUEUE_VIDEO "$3"; echo "Queue limit: video=$3"; fi
-        elif [[ "${1:-}" == r && "${2:-}" =~ ^(144|240|360|480|720|1080|1440|2160|2k|4k)$ ]]; then
-            ytq_set_config RESOLUTION "$2"
-            echo "Default resolution: $2"
+        elif [[ "${1:-}" == r && -n "${2:-}" ]]; then
+            # Any number works; it is snapped to the nearest standard resolution.
+            # Ties go to the higher one, as in ter2.sh. Examples: 361 -> 360, 900 -> 1080.
+            val="$(printf '%s' "$2" | tr 'A-Z' 'a-z' | sed 's/p$//')"
+            case "$val" in
+                2k) val=1440 ;;
+                4k) val=2160 ;;
+            esac
+            if [[ "$val" =~ ^[0-9]+$ ]]; then
+                best=144; mindiff=99999
+                for std in 144 240 360 480 720 1080 1440 2160; do
+                    d=$((std - val)); (( d < 0 )) && d=$((-d))
+                    if (( d < mindiff || (d == mindiff && std > best) )); then
+                        mindiff=$d; best=$std
+                    fi
+                done
+                ytq_set_config RESOLUTION "$best"
+                if [[ "$best" == "$val" ]]; then echo "Default resolution: ${best}p"
+                else echo "Default resolution: ${best}p (from $2)"; fi
+            else
+                echo "Invalid resolution: $2" >&2
+                exit 1
+            fi
         else
             echo "Usage: ytq-ctl.sh set q N | set q a N | set q v N | set r N" >&2
             exit 1
