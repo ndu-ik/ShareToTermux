@@ -3,5 +3,6 @@
     <string name="app_name">Share to Termux</string>
     <string name="no_url">No link found in the shared text.</string>
     <string name="sent_to_termux">Sent to Termux.</string>
+    <string name="termux_permission_denied">Termux permission was denied, so the link was not sent.</string>
     <string name="termux_failed">Could not start Termux. Check the setup steps in the README.</string>
 </resources>

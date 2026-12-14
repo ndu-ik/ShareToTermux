@@ -3,12 +3,16 @@ package com.ndu.sharetotermux
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.Toast
 
 /**
  * Receives ACTION_SEND text from the share sheet, extracts the first
  * http(s) link, and asks Termux to run ~/bin/yt-share.sh with that link.
+ *
+ * Termux's RUN_COMMAND permission is a runtime permission, so the first
+ * share asks for it; the command is sent once it is granted.
  */
 class ShareActivity : Activity() {
 
@@ -21,6 +25,9 @@ class ShareActivity : Activity() {
         private const val EXTRA_WORKDIR = "com.termux.RUN_COMMAND_WORKDIR"
         private const val EXTRA_BACKGROUND = "com.termux.RUN_COMMAND_BACKGROUND"
 
+        private const val TERMUX_PERMISSION = "com.termux.permission.RUN_COMMAND"
+        private const val REQ_TERMUX_PERMISSION = 1
+
         // Termux's home is fixed; the script lives in ~/bin.
         private const val SCRIPT_PATH =
             "/data/data/com.termux/files/home/bin/yt-share.sh"
@@ -28,6 +35,8 @@ class ShareActivity : Activity() {
 
         private val URL_REGEX = Regex("""https?://[^\s]+""")
     }
+
+    private var pendingUrl: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,7 +55,32 @@ class ShareActivity : Activity() {
             return
         }
 
-        launchTermux(url)
+        pendingUrl = url
+
+        if (checkSelfPermission(TERMUX_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
+            launchTermux(url)
+            finish()
+        } else {
+            requestPermissions(arrayOf(TERMUX_PERMISSION), REQ_TERMUX_PERMISSION)
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+
+        if (requestCode == REQ_TERMUX_PERMISSION) {
+            val granted = grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            val url = pendingUrl
+            if (granted && url != null) {
+                launchTermux(url)
+            } else {
+                toast(getString(R.string.termux_permission_denied))
+            }
+        }
         finish()
     }
 
@@ -66,7 +100,7 @@ class ShareActivity : Activity() {
             startService(runIntent)
             toast(getString(R.string.sent_to_termux))
         } catch (e: SecurityException) {
-            // Usually: permission not granted, or allow-external-apps is off.
+            // Usually allow-external-apps is off, or the permission was revoked.
             toast(getString(R.string.termux_failed))
         } catch (e: ActivityNotFoundException) {
             toast(getString(R.string.termux_failed))
