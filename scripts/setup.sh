@@ -1,51 +1,92 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # =============================================================================
-# setup.sh — one-time setup for Share to Termux (run inside Termux).
+# setup.sh — one-line setup for Share to Termux (run inside Termux).
 #
-#   bash ~/Download/setup.sh
+#   curl -fsSL https://raw.githubusercontent.com/ndu-ik/sharetotermux/main/scripts/setup.sh | bash
 #
-# 1. Updates Termux and installs yt-dlp and ffmpeg (answers yes to prompts).
-# 2. Gives Termux access to shared storage, if not already set up.
-# 3. Allows other apps to run commands in Termux.
+# 1. Installs curl, updates Termux, installs yt-dlp and ffmpeg (yes to prompts).
+# 2. Sets up shared storage and allows external apps.
+# 3. Downloads the scripts to ~/Download and makes them executable.
+# 4. Copies the APKs from the latest GitHub release to ~/storage/shared.
+# 5. Adds the notification panel to ~/.bashrc (once).
 # =============================================================================
 set -u
 
+REPO="ndu-ik/sharetotermux"
+RAW="https://raw.githubusercontent.com/$REPO/main/scripts"
+API="https://api.github.com/repos/$REPO/releases/latest"
+SCRIPT_DIR="$HOME/Download"
+SCRIPTS=(ytq-lib.sh ytq-add.sh ytq-worker.sh ytq-ctl.sh ytq-panel.sh ter2.sh ter2-audio.sh ter2-cut.sh)
+OPTS=(-y -o Dpkg::Options::=--force-confnew)
+
 echo "== 1. Packages =="
-pkg update -y -o Dpkg::Options::=--force-confnew \
-  && pkg upgrade -y -o Dpkg::Options::=--force-confnew \
-  && pkg install -y yt-dlp ffmpeg \
-  || { echo "Package install failed. Check the network and run this script again."; exit 1; }
+pkg install -y curl >/dev/null 2>&1 || true
+pkg update "${OPTS[@]}" && pkg upgrade "${OPTS[@]}" && pkg install "${OPTS[@]}" yt-dlp ffmpeg
+if ! command -v yt-dlp >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1; then
+    echo "yt-dlp or ffmpeg did not install. Check the network and run the setup again."
+    exit 1
+fi
 
 echo
-echo "== 2. Storage =="
+echo "== 2. Storage and external apps =="
 if [[ -d "$HOME/storage/shared" && -d "$HOME/storage/downloads" ]]; then
-    echo "Storage links already set up:"
-    ls -la "$HOME/storage/shared" "$HOME/storage/downloads" 2>/dev/null | head -n 4
+    echo "Storage already set up."
 else
-    echo "Storage links missing. Allow the permission prompt that appears."
+    echo "Allow the storage permission that appears."
     termux-setup-storage
-    for _ in 1 2 3 4 5 6 7 8 9 10; do
+    for _ in $(seq 1 15); do
         [[ -d "$HOME/storage/shared" && -d "$HOME/storage/downloads" ]] && break
         sleep 1
     done
-    if [[ -d "$HOME/storage/shared" && -d "$HOME/storage/downloads" ]]; then
-        echo "Storage is set up."
-    else
-        echo "Storage is still not set up. Run 'termux-setup-storage' again and allow access, then re-run this script."
+    if [[ ! -d "$HOME/storage/shared" ]]; then
+        echo "Storage is still not set up. Run 'termux-setup-storage', allow access, then run the setup again."
         exit 1
     fi
 fi
-
-echo
-echo "== 3. Allow external apps =="
 mkdir -p "$HOME/.termux"
-if grep -qs '^allow-external-apps *= *true' "$HOME/.termux/termux.properties"; then
-    echo "Already enabled."
-else
+if ! grep -qs '^allow-external-apps *= *true' "$HOME/.termux/termux.properties"; then
     echo "allow-external-apps = true" >> "$HOME/.termux/termux.properties"
-    echo "Enabled."
 fi
-termux-reload-settings 2>/dev/null || echo "termux-reload-settings not found; restart Termux to apply."
+termux-reload-settings 2>/dev/null || true
 
 echo
-echo "Setup complete."
+echo "== 3. Scripts =="
+mkdir -p "$SCRIPT_DIR"
+for f in "${SCRIPTS[@]}"; do
+    if curl -fsSL "$RAW/$f" -o "$SCRIPT_DIR/$f"; then
+        chmod +x "$SCRIPT_DIR/$f"
+        echo "  $f"
+    else
+        echo "  FAILED: $f"
+    fi
+done
+
+echo
+echo "== 4. Apps from the latest release =="
+urls="$(curl -fsSL "$API" 2>/dev/null | grep -o '"browser_download_url": *"[^"]*\.apk"' | sed 's/.*"\(https[^"]*\)"/\1/')"
+if [[ -z "$urls" ]]; then
+    echo "No release with APKs found yet. Skipped."
+else
+    while IFS= read -r url; do
+        name="$(basename "$url" | sed 's/%20/ /g')"
+        if curl -fsSL "$url" -o "$HOME/storage/shared/$name"; then
+            echo "  $name  ->  ~/storage/shared"
+        else
+            echo "  FAILED: $name"
+        fi
+    done <<< "$urls"
+fi
+
+echo
+echo "== 5. Notification panel =="
+LINE="bash \"\$HOME/Download/ytq-panel.sh\" show >/dev/null 2>&1"
+touch "$HOME/.bashrc"
+if grep -qF 'ytq-panel.sh" show' "$HOME/.bashrc"; then
+    echo "Already in ~/.bashrc."
+else
+    echo "$LINE" >> "$HOME/.bashrc"
+    echo "Added to ~/.bashrc."
+fi
+
+echo
+echo "Setup complete. Install the APKs from ~/storage/shared, then restart Termux."
