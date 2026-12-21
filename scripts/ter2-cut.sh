@@ -37,6 +37,11 @@ if [[ -f "$CONFIG_FILE" ]]; then
     [[ -n "$conf_res" ]] && DEFAULT_RES="$conf_res"
 fi
 
+MKV_ON=0
+grep -qE '^MKV=1' "$CONFIG_FILE" 2>/dev/null && MKV_ON=1
+MERGE_FMT=mp4
+(( MKV_ON )) && MERGE_FMT=mkv
+
 # Snap any number to the nearest standard resolution (ties go higher).
 snap_resolution() {
     local input="$1" std best=144 mindiff=99999 d
@@ -135,7 +140,7 @@ if [[ "$MODE" == audio ]]; then
 else
     OUT_DIR="$VIDEO_DIR"
     TEMPLATE="%(title)s [%(id)s] [${LABEL}] ${RES}p.%(ext)s"
-    CMD+=(--format "bv[height<=${RES}]+ba[language^=en]/bv[height<=${RES}]+ba/best" -S "height,proto,+size")
+    CMD+=(--format "bv[height<=${RES}]+ba[language^=en]/bv[height<=${RES}]+ba/best" -S "height,proto,+size" --merge-output-format "$MERGE_FMT")
 fi
 mkdir -p "$OUT_DIR" 2>/dev/null || { echo "Cannot create $OUT_DIR. Run 'termux-setup-storage' once." >&2; rm -f -- "$PATHFILE"; exit 1; }
 CMD+=(--path "$OUT_DIR" --output "$TEMPLATE" "$URL")

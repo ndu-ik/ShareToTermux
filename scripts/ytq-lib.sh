@@ -20,7 +20,7 @@ touch "$YTQ_QFILE" "$YTQ_HISTORY"
 # ---- config -----------------------------------------------------------------
 # Defaults, overridden by ytq.conf. The file is created on first use.
 ytq_load_config() {
-    RESOLUTION=480 QUEUE_AUDIO=2 QUEUE_VIDEO=2 AUTO=1
+    RESOLUTION=480 QUEUE_AUDIO=2 QUEUE_VIDEO=2 AUTO=1 MKV=0
     PING_URL="https://www.google.com" PING_EVERY=10 RETRY_DELAY=5 DONE_DELAY=10
     if [[ ! -f "$YTQ_CONF" ]]; then
         cat > "$YTQ_CONF" <<'CONF'
@@ -29,6 +29,7 @@ RESOLUTION=480
 QUEUE_AUDIO=2
 QUEUE_VIDEO=2
 AUTO=1
+MKV=0
 PING_URL=https://www.google.com
 PING_EVERY=10
 RETRY_DELAY=5
@@ -39,7 +40,7 @@ CONF
     while IFS='=' read -r key val; do
         key="${key//[[:space:]]/}"; val="${val//[[:space:]]/}"
         case "$key" in
-            RESOLUTION|QUEUE_AUDIO|QUEUE_VIDEO|AUTO|PING_EVERY|RETRY_DELAY|DONE_DELAY)
+            RESOLUTION|QUEUE_AUDIO|QUEUE_VIDEO|AUTO|MKV|PING_EVERY|RETRY_DELAY|DONE_DELAY)
                 [[ "$val" =~ ^[0-9a-zA-Z]+$ ]] && printf -v "$key" '%s' "$val" ;;
             PING_URL) [[ -n "$val" ]] && PING_URL="$val" ;;
         esac

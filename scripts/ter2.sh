@@ -10,8 +10,8 @@
 #
 #   -f   force re-download (bypasses the archive)
 #
-# Each download is converted to MKV on its own (stream copy). The MP4 is
-# deleted afterwards unless YTD_CLEANUP=0.
+# MKV=1 in ytq.conf: each download is converted to MKV (stream copy) and the
+# MP4 is deleted unless YTD_CLEANUP=0. MKV=0 (default): the MP4 is kept.
 #
 # Exit codes: 0 done, 3 already downloaded (--app only), other = failure.
 # =============================================================================
@@ -182,7 +182,7 @@ CMD+=("${EXTRA_FLAGS[@]}" --continue --quiet -N "$FRAG_CONCURRENCY" --add-metada
       "${ARCHIVE_ARGS[@]}" --no-playlist --no-mtime --path "$OUTPUT_DIR" --output "$OUTPUT_TEMPLATE"
       --print-to-file "after_move:%(title)s | %(id)s" "$MAPPING_FILE"
       --print-to-file "after_move:%(filepath)s" "$PATHFILE"
-      --format "$FORMAT_STR" -S "$SORT_STR" "$URL")
+      --format "$FORMAT_STR" -S "$SORT_STR" --merge-output-format "$([[ "${MKV:-0}" == 1 ]] && echo mkv || echo mp4)" "$URL")
 "${CMD[@]}"
 EXIT=$?
 
@@ -190,7 +190,7 @@ EXIT=$?
 FINAL=""
 if (( EXIT == 0 )); then
     FINAL="$(head -n 1 "$PATHFILE" 2>/dev/null)"
-    if [[ -n "$FINAL" && -f "$FINAL" ]]; then
+    if [[ "${MKV:-0}" == 1 && -n "$FINAL" && -f "$FINAL" ]]; then
         exec {LK}>"$CONFIG_DIR/embedsub.lock"; flock "$LK"
         FINAL="$(convert_one "$FINAL")"
         exec {LK}>&-

@@ -35,10 +35,14 @@ show() {
         fi
     done
 
+    local mkv_label="off"
+    [[ "$MKV" == 1 ]] && mkv_label="on"
     termux-notification --id "$NOTE_ID" --ongoing \
-        --title "Video ${RESOLUTION}p · queue ${QUEUE_VIDEO}  |  Audio · queue ${QUEUE_AUDIO}" \
+        --title "Video ${RESOLUTION}p · queue ${QUEUE_VIDEO}  |  Audio · queue ${QUEUE_AUDIO}  |  MKV ${mkv_label}" \
         --content "Video: ${vr} downloading, ${va} waiting  ·  Audio: ${ar} downloading, ${aa} waiting" \
-        --action "bash '$YTQ_BIN/ytq-panel.sh' pick"
+        --action "bash '$YTQ_BIN/ytq-panel.sh' pick" \
+        --button1 "MKV: ${mkv_label}" \
+        --button1-action "bash '$YTQ_BIN/ytq-panel.sh' toggle-mkv"
 }
 
 pick() {
@@ -63,8 +67,21 @@ pick() {
     show
 }
 
+toggle_mkv() {
+    ytq_load_config
+    if [[ "$MKV" == 1 ]]; then
+        ytq_set_config MKV 0
+        termux-toast "MKV conversion off (MP4 kept)" 2>/dev/null
+    else
+        ytq_set_config MKV 1
+        termux-toast "MKV conversion on" 2>/dev/null
+    fi
+    show
+}
+
 case "${1:-show}" in
     show) show ;;
     pick) pick ;;
-    *)    echo "Usage: ytq-panel.sh show|pick" >&2; exit 1 ;;
+    toggle-mkv) toggle_mkv ;;
+    *)    echo "Usage: ytq-panel.sh show|pick|toggle-mkv" >&2; exit 1 ;;
 esac

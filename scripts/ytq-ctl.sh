@@ -6,6 +6,7 @@
 #   ytq-ctl.sh set q N           queue limit for audio AND video
 #   ytq-ctl.sh set q a N         queue limit for audio only
 #   ytq-ctl.sh set q v N         queue limit for video only
+#   ytq-ctl.sh set mkv on|off    convert videos to MKV (default off, keeps MP4)
 #   ytq-ctl.sh set r N           default video resolution; any number is snapped to
 #                                the nearest standard one (361 -> 360), or 2k / 4k
 #   ytq-ctl.sh pause [KEY|all]   KEY is shown by "status", e.g. video-dQw4w9WgXcQ
@@ -27,6 +28,10 @@ case "$cmd" in
         elif [[ "${1:-}" == q && "${2:-}" =~ ^[av]$ && "${3:-}" =~ ^[1-9][0-9]*$ ]]; then
             if [[ "$2" == a ]]; then ytq_set_config QUEUE_AUDIO "$3"; echo "Queue limit: audio=$3"
             else ytq_set_config QUEUE_VIDEO "$3"; echo "Queue limit: video=$3"; fi
+        elif [[ "${1:-}" == mkv && "${2:-}" =~ ^(on|off)$ ]]; then
+            if [[ "$2" == on ]]; then ytq_set_config MKV 1; else ytq_set_config MKV 0; fi
+            echo "MKV conversion: $2"
+            bash "$YTQ_BIN/ytq-panel.sh" show >/dev/null 2>&1 || true
         elif [[ "${1:-}" == r && -n "${2:-}" ]]; then
             # Any number works; it is snapped to the nearest standard resolution.
             # Ties go to the higher one, as in ter2.sh. Examples: 361 -> 360, 900 -> 1080.
@@ -51,7 +56,7 @@ case "$cmd" in
                 exit 1
             fi
         else
-            echo "Usage: ytq-ctl.sh set q N | set q a N | set q v N | set r N" >&2
+            echo "Usage: ytq-ctl.sh set q N | set q a N | set q v N | set r N | set mkv on|off" >&2
             exit 1
         fi ;;
 
