@@ -2,7 +2,7 @@ package com.ndu.sharetotermux.audio
 
 import com.ndu.sharetotermux.shared.BaseShareActivity
 
-/** Share target that adds links to the audio queue. */
+/** Share target that adds whole videos to the audio queue. */
 class AudioShareActivity : BaseShareActivity() {
-    override val queueMode: String = "audio"
+    override fun onLinkShared(url: String) = enqueue(arrayOf("audio", url))
 }

@@ -25,7 +25,7 @@ show() {
 
     local key mode state va=0 vr=0 aa=0 ar=0
     for key in "${Q_ORDER[@]}"; do
-        mode="${Q_MODE[$key]:-}"; state="${Q_STATE[$key]:-}"
+        mode="$(ytq_base_mode "${Q_MODE[$key]:-}")"; state="${Q_STATE[$key]:-}"
         case "$state" in
             queued|running|paused|failed)
                 if [[ "$mode" == video ]]; then va=$((va + 1)); else aa=$((aa + 1)); fi ;;

@@ -23,15 +23,23 @@ GRACE_UNTIL=0                 # ignore old retry lines until this time (after a 
 LAST_PING=0
 
 start_job() {  # key
-    local key="$1" script
-    if [[ "${Q_MODE[$key]}" == audio ]]; then script="$YTQ_BIN/ter2-audio.sh"
-    else script="$YTQ_BIN/ter2.sh"; fi
+    local key="$1" script="" cs="" ce=""
+    local -a args=()
+    case "${Q_MODE[$key]}" in
+        audio) script=ter2-audio.sh; args=(--app "${Q_URL[$key]}") ;;
+        video) script=ter2.sh;       args=(--app "${Q_URL[$key]}") ;;
+        cut-*)
+            script=ter2-cut.sh
+            IFS='|' read -r cs ce <<< "${Q_RANGE[$key]:-}"
+            args=(--app "${Q_MODE[$key]#cut-}" "${Q_URL[$key]}" "$cs" "$ce") ;;
+    esac
+    script="$YTQ_BIN/$script"
     rm -f "${YTQ_LOGDIR:?}/${key:?}.rc"
     LOG_OFF[$key]=0
     ytq_notify "$key" "$(ytq_label "${Q_MODE[$key]}") download started" "$(ytq_name "$key")"
     (
         YTQ_KEY="$key" YTQ_RES="$RESOLUTION" PYTHONUNBUFFERED=1 \
-            bash "$script" --app "${Q_URL[$key]}" < /dev/null > "$YTQ_LOGDIR/$key.log" 2>&1
+            bash "$script" "${args[@]}" < /dev/null > "$YTQ_LOGDIR/$key.log" 2>&1
         echo $? > "$YTQ_LOGDIR/$key.rc"
     ) 8>&- 9>&- &                 # close the lock fds so the job does not hold them
     Q_PID[$key]=$!
@@ -86,12 +94,12 @@ schedule() {
         if [[ "$mode" == audio ]]; then limit=$QUEUE_AUDIO; else limit=$QUEUE_VIDEO; fi
         active=0
         for key in "${Q_ORDER[@]}"; do
-            [[ "${Q_MODE[$key]:-}" == "$mode" ]] || continue
+            [[ "$(ytq_base_mode "${Q_MODE[$key]:-}")" == "$mode" ]] || continue
             case "${Q_STATE[$key]:-}" in running|paused) active=$((active + 1)) ;; esac
         done
         for key in "${Q_ORDER[@]}"; do
             (( active < limit )) || break
-            [[ "${Q_MODE[$key]:-}" == "$mode" && "${Q_STATE[$key]:-}" == queued ]] || continue
+            [[ "$(ytq_base_mode "${Q_MODE[$key]:-}")" == "$mode" && "${Q_STATE[$key]:-}" == queued ]] || continue
             start_job "$key"
             active=$((active + 1))
         done

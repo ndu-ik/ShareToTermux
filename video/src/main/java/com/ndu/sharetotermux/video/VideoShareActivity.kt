@@ -2,7 +2,7 @@ package com.ndu.sharetotermux.video
 
 import com.ndu.sharetotermux.shared.BaseShareActivity
 
-/** Share target that adds links to the video queue. */
+/** Share target that adds whole videos to the video queue. */
 class VideoShareActivity : BaseShareActivity() {
-    override val queueMode: String = "video"
+    override fun onLinkShared(url: String) = enqueue(arrayOf("video", url))
 }

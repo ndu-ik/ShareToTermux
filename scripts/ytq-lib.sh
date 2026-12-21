@@ -66,7 +66,17 @@ ytq_video_id() {
     fi
 }
 
-ytq_label() { [[ "$1" == audio ]] && echo Audio || echo Video; }
+ytq_label() {
+    case "$1" in
+        audio) echo Audio ;;
+        cut-audio) echo "Audio cut" ;;
+        cut-video) echo "Video cut" ;;
+        *) echo Video ;;
+    esac
+}
+
+# Queue limit a job counts against: cut-video -> video, cut-audio -> audio.
+ytq_base_mode() { echo "${1#cut-}"; }
 
 # File name reported by the script for a job, or the URL if not known yet.
 ytq_name() {
@@ -87,14 +97,14 @@ ytq_unlock() { exec 9>&-; }
 # ts    = time of last state change (used for retry and cleanup delays)
 # auto  = 1 if auto mode paused this job
 ytq_load() {
-    declare -gA Q_MODE=() Q_STATE=() Q_VID=() Q_URL=() Q_PID=() Q_TS=() Q_AUTO=()
+    declare -gA Q_MODE=() Q_STATE=() Q_VID=() Q_URL=() Q_PID=() Q_TS=() Q_AUTO=() Q_RANGE=()
     declare -ga Q_ORDER=()
-    local key mode state vid url pid ts auto
-    while IFS=$'\t' read -r key mode state vid url pid ts auto; do
+    local key mode state vid url pid ts auto range
+    while IFS=$'\t' read -r key mode state vid url pid ts auto range; do
         [[ -n "$key" ]] || continue
         Q_ORDER+=("$key")
         Q_MODE[$key]=$mode; Q_STATE[$key]=$state; Q_VID[$key]=$vid
-        Q_URL[$key]=$url; Q_PID[$key]=$pid; Q_TS[$key]=$ts; Q_AUTO[$key]=$auto
+        Q_URL[$key]=$url; Q_PID[$key]=$pid; Q_TS[$key]=$ts; Q_AUTO[$key]=$auto; Q_RANGE[$key]=$range
     done < "$YTQ_QFILE"
 }
 
@@ -105,8 +115,8 @@ ytq_save() {
     for key in "${Q_ORDER[@]}"; do
         [[ -n "${Q_STATE[$key]+x}" && -z "${seen[$key]+x}" ]] || continue
         seen[$key]=1
-        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$key" "${Q_MODE[$key]}" "${Q_STATE[$key]}" \
-            "${Q_VID[$key]}" "${Q_URL[$key]}" "${Q_PID[$key]:-0}" "${Q_TS[$key]:-0}" "${Q_AUTO[$key]:-0}" >> "$tmp"
+        printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$key" "${Q_MODE[$key]}" "${Q_STATE[$key]}" \
+            "${Q_VID[$key]}" "${Q_URL[$key]}" "${Q_PID[$key]:-0}" "${Q_TS[$key]:-0}" "${Q_AUTO[$key]:-0}" "${Q_RANGE[$key]:-}" >> "$tmp"
     done
     mv "$tmp" "$YTQ_QFILE"
 }
@@ -114,7 +124,7 @@ ytq_save() {
 # Forget a job completely (used after the done delay).
 ytq_remove() {
     local key="$1"
-    unset "Q_MODE[$key]" "Q_STATE[$key]" "Q_VID[$key]" "Q_URL[$key]" "Q_PID[$key]" "Q_TS[$key]" "Q_AUTO[$key]"
+    unset "Q_MODE[$key]" "Q_STATE[$key]" "Q_VID[$key]" "Q_URL[$key]" "Q_PID[$key]" "Q_TS[$key]" "Q_AUTO[$key]" "Q_RANGE[$key]"
     rm -f "${YTQ_LOGDIR:?}/${key:?}.log" "${YTQ_LOGDIR:?}/${key:?}.rc" "${YTQ_LOGDIR:?}/${key:?}.name"
 }
 

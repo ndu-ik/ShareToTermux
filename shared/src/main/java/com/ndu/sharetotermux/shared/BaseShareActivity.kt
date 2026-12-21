@@ -8,18 +8,18 @@ import android.os.Bundle
 import android.widget.Toast
 
 /**
- * Shared logic for the Video and Audio share targets. Each subclass only says
- * which queue its links go to.
+ * Shared logic for the share targets. A subclass gets the shared link in
+ * onLinkShared() and calls enqueue() with the arguments for ytq-add.sh.
  *
- * The link is passed to ytq-add.sh in Termux, which adds it to the queue and
- * starts the background worker if needed. Nothing opens a Termux window.
+ * The arguments go to Termux, which adds the job to the queue and starts the
+ * background worker if needed. Nothing opens a Termux window.
  */
 abstract class BaseShareActivity : Activity() {
 
-    /** "video" or "audio". */
-    abstract val queueMode: String
+    private var pendingArgs: Array<String>? = null
 
-    private var pendingUrl: String? = null
+    /** Called with the first YouTube-style link found in the shared text. */
+    protected abstract fun onLinkShared(url: String)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,17 +32,21 @@ abstract class BaseShareActivity : Activity() {
         val url = text?.let { URL_REGEX.find(it)?.value }
 
         if (url == null) {
-            toast("No YouTube link found in the shared text.")
+            toast("No link found in the shared text.")
             finish()
             return
         }
+        onLinkShared(url)
+    }
 
-        pendingUrl = url
+    /** Sends the arguments to ytq-add.sh, asking for the Termux permission first if needed. */
+    protected fun enqueue(args: Array<String>) {
         if (checkSelfPermission(TERMUX_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
-            sendToTermux(url)
+            send(args)
             finish()
         } else {
             // Termux's RUN_COMMAND permission is a runtime permission: ask once.
+            pendingArgs = args
             requestPermissions(arrayOf(TERMUX_PERMISSION), REQ_PERMISSION)
         }
     }
@@ -54,9 +58,9 @@ abstract class BaseShareActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_PERMISSION) {
-            val url = pendingUrl
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && url != null) {
-                sendToTermux(url)
+            val args = pendingArgs
+            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && args != null) {
+                send(args)
             } else {
                 toast("Termux permission was denied, so the link was not sent.")
             }
@@ -64,11 +68,11 @@ abstract class BaseShareActivity : Activity() {
         finish()
     }
 
-    private fun sendToTermux(url: String) {
+    private fun send(args: Array<String>) {
         val intent = Intent(ACTION_RUN_COMMAND).apply {
             setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE)
             putExtra(EXTRA_PATH, ADD_SCRIPT)
-            putExtra(EXTRA_ARGUMENTS, arrayOf(queueMode, url))
+            putExtra(EXTRA_ARGUMENTS, args)
             putExtra(EXTRA_WORKDIR, TERMUX_HOME)
             putExtra(EXTRA_BACKGROUND, true)
         }
@@ -83,7 +87,7 @@ abstract class BaseShareActivity : Activity() {
         }
     }
 
-    private fun toast(message: String) {
+    protected fun toast(message: String) {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 

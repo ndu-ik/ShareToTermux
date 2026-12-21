@@ -7,6 +7,7 @@ on:
     paths:
       - "video/**"
       - "audio/**"
+      - "cut/**"
       - "*.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/build.yml"
@@ -14,6 +15,7 @@ on:
     paths:
       - "video/**"
       - "audio/**"
+      - "cut/**"
       - "*.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/build.yml"
@@ -47,3 +49,4 @@ jobs:
           path: |
             video/build/outputs/apk/debug/*.apk
             audio/build/outputs/apk/debug/*.apk
+            cut/build/outputs/apk/debug/*.apk
