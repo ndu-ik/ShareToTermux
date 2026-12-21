@@ -21,7 +21,7 @@ OPTS=(-y -o Dpkg::Options::=--force-confnew)
 
 echo "== 1. Packages =="
 pkg install -y curl >/dev/null 2>&1 || true
-pkg update "${OPTS[@]}" && pkg upgrade "${OPTS[@]}" && pkg install "${OPTS[@]}" yt-dlp ffmpeg
+pkg update "${OPTS[@]}" && pkg upgrade "${OPTS[@]}" && pkg install "${OPTS[@]}" yt-dlp ffmpeg termux-api
 if ! command -v yt-dlp >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1; then
     echo "yt-dlp or ffmpeg did not install. Check the network and run the setup again."
     exit 1
