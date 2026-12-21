@@ -28,6 +28,7 @@ start_job() {  # key
     else script="$YTQ_BIN/ter2.sh"; fi
     rm -f "${YTQ_LOGDIR:?}/${key:?}.rc"
     LOG_OFF[$key]=0
+    ytq_notify "$key" "$(ytq_label "${Q_MODE[$key]}") download started" "$(ytq_name "$key")"
     (
         YTQ_KEY="$key" YTQ_RES="$RESOLUTION" PYTHONUNBUFFERED=1 \
             bash "$script" --app "${Q_URL[$key]}" < /dev/null > "$YTQ_LOGDIR/$key.log" 2>&1
