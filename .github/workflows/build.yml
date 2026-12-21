@@ -3,7 +3,20 @@ name: Build APK
 on:
   push:
     branches: [main]
+    # Only build when app code or the Gradle setup changes, not for script-only edits.
+    paths:
+      - "video/**"
+      - "audio/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/build.yml"
   pull_request:
+    paths:
+      - "video/**"
+      - "audio/**"
+      - "*.gradle.kts"
+      - "gradle.properties"
+      - ".github/workflows/build.yml"
   workflow_dispatch:
 
 jobs:
