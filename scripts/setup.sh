@@ -79,14 +79,12 @@ fi
 
 echo
 echo "== 5. Notification panel =="
-LINE="bash \"\$HOME/Download/ytq-panel.sh\" show >/dev/null 2>&1"
+LINE="bash \"\$HOME/Download/ytq-panel.sh\" watch >/dev/null 2>&1 &"
 touch "$HOME/.bashrc"
-if grep -qF 'ytq-panel.sh" show' "$HOME/.bashrc"; then
-    echo "Already in ~/.bashrc."
-else
-    echo "$LINE" >> "$HOME/.bashrc"
-    echo "Added to ~/.bashrc."
-fi
+# Replace any older panel line so there is one, and it is the watcher.
+sed -i '/ytq-panel\.sh" \(show\|watch\)/d' "$HOME/.bashrc"
+echo "$LINE" >> "$HOME/.bashrc"
+echo "Added to ~/.bashrc (keeps the notification alive)."
 
 echo
 echo "Setup complete. Install the APKs from ~/storage/shared, then restart Termux."

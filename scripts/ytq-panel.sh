@@ -79,9 +79,24 @@ toggle_mkv() {
     show
 }
 
+# Keep the notification alive: if it is missing (swiped away, or cleared by
+# Android), post it again. Only one watcher runs at a time.
+watch() {
+    exec 7>"$YTQ_HOME/panel-watch.lock"
+    flock -n 7 || return 0
+    command -v termux-notification-list >/dev/null 2>&1 || { echo "termux-notification-list not found (install termux-api)." >&2; return 1; }
+    while true; do
+        if ! termux-notification-list 2>/dev/null | grep -q "\"id\": *\"$NOTE_ID\""; then
+            show >/dev/null 2>&1
+        fi
+        sleep "${PANEL_CHECK_EVERY:-30}"
+    done
+}
+
 case "${1:-show}" in
     show) show ;;
     pick) pick ;;
     toggle-mkv) toggle_mkv ;;
-    *)    echo "Usage: ytq-panel.sh show|pick|toggle-mkv" >&2; exit 1 ;;
+    watch) watch ;;
+    *)    echo "Usage: ytq-panel.sh show|pick|toggle-mkv|watch" >&2; exit 1 ;;
 esac
