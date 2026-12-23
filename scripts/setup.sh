@@ -83,13 +83,14 @@ fi
 
 echo
 echo "== 5. Notification panel =="
-LINE="bash \"\$HOME/Download/ytq-panel.sh\" watch >/dev/null 2>&1 &"
+LINE="bash \"\$HOME/Download/ytq-panel.sh\" show >/dev/null 2>&1; bash \"\$HOME/Download/ytq-panel.sh\" watch >/dev/null 2>&1 &"
 touch "$HOME/.bashrc"
 sed -i '/ytq-panel\.sh" \(show\|watch\)/d' "$HOME/.bashrc"
 echo "$LINE" >> "$HOME/.bashrc"
 echo "Added to ~/.bashrc."
+bash "$SCRIPT_DIR/ytq-panel.sh" show >/dev/null 2>&1
 bash "$SCRIPT_DIR/ytq-panel.sh" watch >/dev/null 2>&1 &
-echo "Notification panel started."
+echo "Notification panel shown and watcher started."
 
 echo
 echo "Setup complete. Install the APKs from ~/storage/shared, then restart Termux."
