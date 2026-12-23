@@ -4,11 +4,13 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/ndu-ik/sharetotermux/main/scripts/setup.sh | bash
 #
-# 1. Installs curl, updates Termux, installs yt-dlp and ffmpeg (yes to prompts).
-# 2. Sets up shared storage and allows external apps.
-# 3. Downloads the scripts to ~/Download and makes them executable.
-# 4. Copies the APKs from the latest GitHub release to ~/storage/shared.
-# 5. Adds the notification panel to ~/.bashrc (once).
+# 1. Update packages, upgrade apt, install yt-dlp (ffmpeg comes with it) and termux-api.
+# 2. Storage access and external app access.
+# 3. Download the scripts to ~/Download and make them executable.
+# 4. Download the APKs from the latest release to ~/storage/shared.
+# 5. Start the notification panel and add it to ~/.bashrc.
+#
+# Answers yes to all prompts.
 # =============================================================================
 set -u
 
@@ -17,14 +19,16 @@ RAW="https://raw.githubusercontent.com/$REPO/main/scripts"
 API="https://api.github.com/repos/$REPO/releases/latest"
 SCRIPT_DIR="$HOME/Download"
 SCRIPTS=(ytq-lib.sh ytq-add.sh ytq-worker.sh ytq-ctl.sh ytq-panel.sh ter2.sh ter2-audio.sh ter2-cut.sh)
-OPTS=(-y -o Dpkg::Options::=--force-confnew)
+YES=(-y -o Dpkg::Options::=--force-confnew)
 
 echo "== 1. Packages =="
-pkg install -y curl >/dev/null 2>&1 || true
-pkg update "${OPTS[@]}" && pkg install "${OPTS[@]}" apt && pkg install "${OPTS[@]}" yt-dlp ffmpeg termux-api
-if ! command -v yt-dlp >/dev/null 2>&1 || ! command -v ffmpeg >/dev/null 2>&1; then
-    echo "yt-dlp or ffmpeg did not install. Check the network and run the setup again."
+pkg update "${YES[@]}" && pkg install "${YES[@]}" apt && pkg install "${YES[@]}" yt-dlp termux-api
+if ! command -v yt-dlp >/dev/null 2>&1; then
+    echo "yt-dlp did not install. Check the network and run the setup again."
     exit 1
+fi
+if ! command -v ffmpeg >/dev/null 2>&1; then
+    pkg install "${YES[@]}" ffmpeg || { echo "ffmpeg did not install. Run the setup again."; exit 1; }
 fi
 
 echo
@@ -81,10 +85,11 @@ echo
 echo "== 5. Notification panel =="
 LINE="bash \"\$HOME/Download/ytq-panel.sh\" watch >/dev/null 2>&1 &"
 touch "$HOME/.bashrc"
-# Replace any older panel line so there is one, and it is the watcher.
 sed -i '/ytq-panel\.sh" \(show\|watch\)/d' "$HOME/.bashrc"
 echo "$LINE" >> "$HOME/.bashrc"
-echo "Added to ~/.bashrc (keeps the notification alive)."
+echo "Added to ~/.bashrc."
+bash "$SCRIPT_DIR/ytq-panel.sh" watch >/dev/null 2>&1 &
+echo "Notification panel started."
 
 echo
 echo "Setup complete. Install the APKs from ~/storage/shared, then restart Termux."
