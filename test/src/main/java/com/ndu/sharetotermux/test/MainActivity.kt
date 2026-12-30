@@ -18,11 +18,15 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Test app: writes a queue file into normal shared storage (Downloads).
+ * Test app: writes a queue file into shared storage, then asks Termux to
+ * process it right away.
  *
- * Each tap writes one file to Download/ShareToTermux/queue/.
- * In Termux, run termux-setup-storage once, then the file appears at
- * ~/storage/downloads/ShareToTermux/queue/.
+ * Each tap writes Download/ShareToTermux/queue/<name>.txt. Then it sends
+ * Termux a command to run ~/queue-process.sh <name>.txt. If Termux refuses,
+ * the file is still there and the watcher in Termux picks it up.
+ *
+ * Termux setup: termux-setup-storage once, and copy scripts/queue-process.sh
+ * to ~/queue-process.sh. Set allow-external-apps = true (see README).
  */
 class MainActivity : Activity() {
 
@@ -45,14 +49,21 @@ class MainActivity : Activity() {
     }
 
     private fun onWriteClicked() {
+        val needed = mutableListOf<String>()
         // Android 9 and older need the storage permission. Android 10+ does not
         // for files this way (MediaStore).
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
             checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
         ) {
-            requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_STORAGE)
+            needed += Manifest.permission.WRITE_EXTERNAL_STORAGE
+        }
+        if (checkSelfPermission(TERMUX_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+            needed += TERMUX_PERMISSION
+        }
+        if (needed.isEmpty()) {
+            writeAndTrigger()
         } else {
-            writeQueueFile()
+            requestPermissions(needed.toTypedArray(), REQ_PERMISSIONS)
         }
     }
 
@@ -62,16 +73,14 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_STORAGE) {
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-                writeQueueFile()
-            } else {
-                report("Storage permission denied.")
-            }
+        if (requestCode == REQ_PERMISSIONS) {
+            // Storage is only needed on Android 9 and older. Termux is needed for the trigger.
+            // Without Termux access the file is still written, for the watcher.
+            writeAndTrigger()
         }
     }
 
-    private fun writeQueueFile() {
+    private fun writeAndTrigger() {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val fileName = "test-$stamp.txt"
         val content = "Written by Termux Access Test at $stamp\n"
@@ -81,9 +90,32 @@ class MainActivity : Activity() {
             } else {
                 writeLegacy(fileName, content)
             }
-            report("Wrote $where")
+            val triggered = triggerTermux(fileName)
+            report(
+                if (triggered) "Wrote $where and asked Termux to process it."
+                else "Wrote $where. Termux trigger failed; the watcher will pick it up."
+            )
         } catch (e: Exception) {
             report("Write failed: ${e.message}")
+        }
+    }
+
+    /** Asks Termux to run queue-process.sh on the new file. Returns false if Termux refused. */
+    private fun triggerTermux(fileName: String): Boolean {
+        val intent = Intent(ACTION_RUN_COMMAND).apply {
+            setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE)
+            putExtra(EXTRA_PATH, "$TERMUX_HOME/queue-process.sh")
+            putExtra(EXTRA_ARGUMENTS, arrayOf(fileName))
+            putExtra(EXTRA_WORKDIR, TERMUX_HOME)
+            putExtra(EXTRA_BACKGROUND, true)
+        }
+        return try {
+            startService(intent)
+            true
+        } catch (e: SecurityException) {
+            false
+        } catch (e: ActivityNotFoundException) {
+            false
         }
     }
 
@@ -122,7 +154,17 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        private const val REQ_STORAGE = 1
+        private const val REQ_PERMISSIONS = 1
         private const val QUEUE_DIR = "ShareToTermux/queue"
+
+        private const val TERMUX_PACKAGE = "com.termux"
+        private const val TERMUX_RUN_COMMAND_SERVICE = "com.termux.app.RunCommandService"
+        private const val ACTION_RUN_COMMAND = "com.termux.RUN_COMMAND"
+        private const val EXTRA_PATH = "com.termux.RUN_COMMAND_PATH"
+        private const val EXTRA_ARGUMENTS = "com.termux.RUN_COMMAND_ARGUMENTS"
+        private const val EXTRA_WORKDIR = "com.termux.RUN_COMMAND_WORKDIR"
+        private const val EXTRA_BACKGROUND = "com.termux.RUN_COMMAND_BACKGROUND"
+        private const val TERMUX_PERMISSION = "com.termux.permission.RUN_COMMAND"
+        private const val TERMUX_HOME = "/data/data/com.termux/files/home"
     }
 }
