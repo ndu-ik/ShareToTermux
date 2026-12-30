@@ -187,7 +187,7 @@ abstract class BaseShareActivity : Activity() {
         const val JOB_HEADER = "ytq-add"
 
         // Time to let the command run before the queue file appears.
-        private const val QUEUE_DELAY_MS = 20_000L
+        private const val QUEUE_DELAY_MS = 5_000L
         private const val TAG = "ShareToTermux"
 
         private val URL_REGEX = Regex("""https?://[^\s]+""")
