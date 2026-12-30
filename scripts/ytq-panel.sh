@@ -47,6 +47,9 @@ show() {
 
 pick() {
     command -v termux-dialog >/dev/null 2>&1 || { echo "termux-dialog not found (install termux-api)." >&2; return 1; }
+    # Without the Termux:API app the popups never open, so check it first.
+    timeout 5 termux-notification-list >/dev/null 2>&1 \
+        || { echo "The Termux:API app is not responding. Install it, then try again." >&2; return 1; }
     ytq_load_config
 
     local res q
