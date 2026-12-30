@@ -1,0 +1,53 @@
+#!/data/data/com.termux/files/usr/bin/sh
+# Processes queue files that apps write to shared storage.
+#
+#   sh ~/queue-process.sh <file.txt>   handle one file (sent by an app's trigger)
+#   sh ~/queue-process.sh --watch      check the queue every 5 seconds (fallback)
+#
+# Each file is claimed by moving it from queue/ to claimed/. A rename is
+# atomic, so the trigger and the watcher can never both process the same file:
+# whichever one moves it first does the work, and the other one skips it.
+
+BASE="$HOME/storage/downloads/ShareToTermux"
+QUEUE="$BASE/queue"
+CLAIMED="$BASE/claimed"
+LOG="$HOME/queue-process.log"
+
+mkdir -p "$QUEUE" "$CLAIMED"
+
+log() {
+    echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG"
+}
+
+# Handles one file name from the queue folder. Returns 1 if it was skipped.
+process_one() {
+    name=$1
+    case "$name" in
+        *.txt) ;;
+        *) return 1 ;;
+    esac
+    if ! mv "$QUEUE/$name" "$CLAIMED/$name" 2>/dev/null; then
+        return 1   # already claimed by the other path, or gone
+    fi
+
+    # ---- Job work goes here. For this test, log the file contents. ----
+    log "processed $name via $MODE: $(cat "$CLAIMED/$name")"
+    return 0
+}
+
+if [ "$1" = "--watch" ]; then
+    MODE=watcher
+    log "watcher started"
+    while :; do
+        for f in "$QUEUE"/*.txt; do
+            [ -e "$f" ] || continue
+            process_one "$(basename "$f")"
+        done
+        sleep 5
+    done
+else
+    MODE=trigger
+    if ! process_one "$1"; then
+        log "skipped $1: already handled or not in queue"
+    fi
+fi
