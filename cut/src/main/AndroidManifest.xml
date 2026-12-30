@@ -5,6 +5,11 @@
          allow-external-apps=true in ~/.termux/termux.properties. -->
     <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
 
+    <!-- Android 9 and older only: write job files to shared Downloads. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
+
     <application
         android:allowBackup="false"
         android:label="Cut to Termux"

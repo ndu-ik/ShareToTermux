@@ -1,8 +1,12 @@
-#!/data/data/com.termux/files/usr/bin/sh
-# Processes queue files that apps write to shared storage.
+#!/data/data/com.termux/files/usr/bin/bash
+# Processes job files that the apps write to shared storage.
 #
-#   sh ~/Download/queue-process.sh <file.txt>   handle one file (sent by an app's trigger)
-#   sh ~/Download/queue-process.sh --watch      check the queue every 5 seconds (fallback)
+#   bash ~/Download/queue-process.sh <file.txt>   handle one file (sent by an app's trigger)
+#   bash ~/Download/queue-process.sh --watch      check the queue every 5 seconds (fallback)
+#
+# Job files:
+#   ytq-add      first line; the rest is the arguments for ytq-add.sh, one per line
+#   anything else is logged only (used by the test app)
 #
 # Each file is claimed by moving it from queue/ to claimed/. A rename is
 # atomic, so the trigger and the watcher can never both process the same file:
@@ -30,12 +34,18 @@ process_one() {
         return 1   # already claimed by the other path, or gone
     fi
 
-    # ---- Job work goes here. For this test, log the file contents. ----
-    log "processed $name via $MODE: $(cat "$CLAIMED/$name")"
+    first="$(head -n 1 "$CLAIMED/$name")"
+    if [ "$first" = "ytq-add" ]; then
+        mapfile -t ARGS < <(tail -n +2 "$CLAIMED/$name")
+        bash "$HOME/Download/ytq-add.sh" "${ARGS[@]}" >> "$LOG" 2>&1
+        log "ran ytq-add via $MODE for $name: ${ARGS[*]}"
+    else
+        log "processed $name via $MODE: $(cat "$CLAIMED/$name")"
+    fi
     return 0
 }
 
-if [ "$1" = "--watch" ]; then
+if [ "${1:-}" = "--watch" ]; then
     MODE=watcher
     # Only one watcher at a time: exit if another one is still running.
     PIDFILE="$HOME/.queue-watch.pid"
@@ -53,7 +63,7 @@ if [ "$1" = "--watch" ]; then
     done
 else
     MODE=trigger
-    if ! process_one "$1"; then
-        log "skipped $1: already handled or not in queue"
+    if ! process_one "${1:-}"; then
+        log "skipped ${1:-}: already handled or not in queue"
     fi
 fi

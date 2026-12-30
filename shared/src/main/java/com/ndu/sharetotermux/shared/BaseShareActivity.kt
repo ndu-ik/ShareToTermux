@@ -1,18 +1,30 @@
 package com.ndu.sharetotermux.shared
 
+import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
 import android.widget.Toast
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Shared logic for the share targets. A subclass gets the shared link in
  * onLinkShared() and calls enqueue() with the arguments for ytq-add.sh.
  *
- * The arguments go to Termux, which adds the job to the queue and starts the
- * background worker if needed. Nothing opens a Termux window.
+ * enqueue() writes a job file to Download/ShareToTermux/queue/, then asks
+ * Termux to process it right away. If Termux refuses, the file stays in the
+ * queue and the watcher in Termux picks it up. Nothing opens a Termux window.
+ *
+ * Job file format: first line "ytq-add", then one argument per line.
  */
 abstract class BaseShareActivity : Activity() {
 
@@ -39,15 +51,24 @@ abstract class BaseShareActivity : Activity() {
         onLinkShared(url)
     }
 
-    /** Sends the arguments to ytq-add.sh, asking for the Termux permission first if needed. */
+    /** Writes the job to the queue folder, then asks Termux to run it, asking for permissions first if needed. */
     protected fun enqueue(args: Array<String>) {
-        if (checkSelfPermission(TERMUX_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
-            send(args)
+        val needed = mutableListOf<String>()
+        // Android 9 and older need the storage permission. Android 10+ uses MediaStore.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            needed += Manifest.permission.WRITE_EXTERNAL_STORAGE
+        }
+        if (checkSelfPermission(TERMUX_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+            needed += TERMUX_PERMISSION
+        }
+        if (needed.isEmpty()) {
+            submit(args)
             finish()
         } else {
-            // Termux's RUN_COMMAND permission is a runtime permission: ask once.
             pendingArgs = args
-            requestPermissions(arrayOf(TERMUX_PERMISSION), REQ_PERMISSION)
+            requestPermissions(needed.toTypedArray(), REQ_PERMISSIONS)
         }
     }
 
@@ -57,33 +78,75 @@ abstract class BaseShareActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_PERMISSION) {
-            val args = pendingArgs
-            if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && args != null) {
-                send(args)
-            } else {
-                toast("Termux permission was denied, so the link was not sent.")
-            }
+        if (requestCode == REQ_PERMISSIONS) {
+            // Without Termux access the job is still written, for the watcher.
+            pendingArgs?.let { submit(it) }
         }
         finish()
     }
 
-    private fun send(args: Array<String>) {
+    /** Writes the job file, then asks Termux to process it. */
+    private fun submit(args: Array<String>) {
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date())
+        val fileName = "job-$stamp.txt"
+        val content = buildString {
+            append(JOB_HEADER).append('\n')
+            args.forEach { append(it).append('\n') }
+        }
+        try {
+            writeQueueFile(fileName, content)
+        } catch (e: Exception) {
+            toast("Could not write to the queue folder: ${e.message}")
+            return
+        }
+        if (triggerTermux(fileName)) {
+            toast("Added to the queue.")
+        } else {
+            toast("Saved. Termux is not reachable, so the watcher will add it.")
+        }
+    }
+
+    /** Asks Termux to run queue-process.sh on the job file. Returns false if Termux refused. */
+    private fun triggerTermux(fileName: String): Boolean {
         val intent = Intent(ACTION_RUN_COMMAND).apply {
             setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE)
-            putExtra(EXTRA_PATH, ADD_SCRIPT)
-            putExtra(EXTRA_ARGUMENTS, args)
+            putExtra(EXTRA_PATH, "$TERMUX_HOME/Download/queue-process.sh")
+            putExtra(EXTRA_ARGUMENTS, arrayOf(fileName))
             putExtra(EXTRA_WORKDIR, TERMUX_HOME)
             putExtra(EXTRA_BACKGROUND, true)
         }
-        try {
+        return try {
             startService(intent)
-            toast("Added to the queue.")
+            true
         } catch (e: SecurityException) {
-            // Usually allow-external-apps is off, or the permission was revoked.
-            toast("Could not reach Termux. Check the setup steps in the README.")
+            false
         } catch (e: ActivityNotFoundException) {
-            toast("Could not reach Termux. Check the setup steps in the README.")
+            false
+        }
+    }
+
+    /** Android 10+: MediaStore, no storage permission needed. Android 9 and older: direct file. */
+    private fun writeQueueFile(fileName: String, content: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$QUEUE_DIR")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val resolver = contentResolver
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("MediaStore insert returned null")
+            resolver.openOutputStream(uri)?.use { it.write(content.toByteArray()) }
+                ?: throw IllegalStateException("could not open output stream")
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+        } else {
+            @Suppress("DEPRECATION")
+            val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), QUEUE_DIR)
+            if (!dir.exists() && !dir.mkdirs()) throw IllegalStateException("could not create folder")
+            File(dir, fileName).writeText(content)
         }
     }
 
@@ -101,11 +164,11 @@ abstract class BaseShareActivity : Activity() {
         private const val EXTRA_BACKGROUND = "com.termux.RUN_COMMAND_BACKGROUND"
 
         private const val TERMUX_PERMISSION = "com.termux.permission.RUN_COMMAND"
-        private const val REQ_PERMISSION = 1
+        private const val REQ_PERMISSIONS = 1
 
-        // Termux paths. Scripts live in ~/Download (see README).
         private const val TERMUX_HOME = "/data/data/com.termux/files/home"
-        private const val ADD_SCRIPT = "$TERMUX_HOME/Download/ytq-add.sh"
+        private const val QUEUE_DIR = "ShareToTermux/queue"
+        const val JOB_HEADER = "ytq-add"
 
         private val URL_REGEX = Regex("""https?://[^\s]+""")
     }
