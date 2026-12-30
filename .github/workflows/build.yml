@@ -8,6 +8,7 @@ on:
       - "video/**"
       - "audio/**"
       - "cut/**"
+      - "test/**"
       - "*.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/build.yml"
@@ -16,6 +17,7 @@ on:
       - "video/**"
       - "audio/**"
       - "cut/**"
+      - "test/**"
       - "*.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/build.yml"
@@ -50,3 +52,4 @@ jobs:
             video/build/outputs/apk/debug/*.apk
             audio/build/outputs/apk/debug/*.apk
             cut/build/outputs/apk/debug/*.apk
+            test/build/outputs/apk/debug/*.apk
