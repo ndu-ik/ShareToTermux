@@ -8,6 +8,7 @@ on:
       - "video/**"
       - "audio/**"
       - "cut/**"
+      - "test/**"
       - "*.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/build.yml"
@@ -16,6 +17,7 @@ on:
       - "video/**"
       - "audio/**"
       - "cut/**"
+      - "test/**"
       - "*.gradle.kts"
       - "gradle.properties"
       - ".github/workflows/build.yml"
@@ -40,6 +42,25 @@ jobs:
         with:
           gradle-version: 8.7
 
+      # Secrets are not allowed in "if:", so check them in the shell instead.
+      # Without the secrets, the build falls back to the normal debug key.
+      - name: Write signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            {
+              echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks"
+              echo "KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "KEY_ALIAS=$KEY_ALIAS"
+              echo "KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+          fi
+
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon
 
@@ -50,3 +71,4 @@ jobs:
             video/build/outputs/apk/debug/*.apk
             audio/build/outputs/apk/debug/*.apk
             cut/build/outputs/apk/debug/*.apk
+            test/build/outputs/apk/debug/*.apk
