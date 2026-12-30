@@ -6,9 +6,10 @@
 #
 # 1. Update packages, upgrade apt, install yt-dlp (ffmpeg comes with it) and termux-api.
 # 2. Storage access and external app access.
-# 3. Download the scripts to ~/Download and make them executable.
+# 3. Download every script in the repo's scripts/ folder to ~/Download and make them executable.
 # 4. Download the APKs from the latest release to ~/storage/shared.
 # 5. Start the notification panel and add it to ~/.bashrc.
+# 6. Start the queue watcher (fallback for the Android test app) and add it to ~/.bashrc.
 #
 # Answers yes to all prompts.
 # =============================================================================
@@ -18,7 +19,7 @@ REPO="ndu-ik/sharetotermux"
 RAW="https://raw.githubusercontent.com/$REPO/main/scripts"
 API="https://api.github.com/repos/$REPO/releases/latest"
 SCRIPT_DIR="$HOME/Download"
-SCRIPTS=(ytq-lib.sh ytq-add.sh ytq-worker.sh ytq-ctl.sh ytq-panel.sh ter2.sh ter2-audio.sh ter2-cut.sh)
+LIST_API="https://api.github.com/repos/$REPO/contents/scripts?ref=main"
 YES=(-y -o Dpkg::Options::=--force-confnew)
 
 echo "== 1. Packages =="
@@ -56,16 +57,21 @@ termux-reload-settings 2>/dev/null || true
 echo
 echo "== 3. Scripts =="
 mkdir -p "$SCRIPT_DIR"
-for f in "${SCRIPTS[@]}"; do
+# Ask GitHub for every .sh file in scripts/, so new scripts need no edit here.
+names="$(curl -fsSL "$LIST_API" 2>/dev/null | grep -o '"name": *"[^"]*\.sh"' | sed 's/.*"\([^"]*\.sh\)"/\1/')"
+if [[ -z "$names" ]]; then
+    echo "Could not list the scripts. Check the network and run the setup again."
+    exit 1
+fi
+while IFS= read -r f; do
     if curl -fsSL "$RAW/$f" -o "$SCRIPT_DIR/$f"; then
         chmod +x "$SCRIPT_DIR/$f"
         echo "  $f"
     else
         echo "  FAILED: $f"
     fi
-done
+done <<< "$names"
 
-echo
 echo "== 4. Apps from the latest release =="
 urls="$(curl -fsSL "$API" 2>/dev/null | grep -o '"browser_download_url": *"[^"]*\.apk"' | sed 's/.*"\(https[^"]*\)"/\1/')"
 if [[ -z "$urls" ]]; then
@@ -91,6 +97,16 @@ echo "Added to ~/.bashrc."
 bash "$SCRIPT_DIR/ytq-panel.sh" show >/dev/null 2>&1
 bash "$SCRIPT_DIR/ytq-panel.sh" watch >/dev/null 2>&1 &
 echo "Notification panel shown and watcher started."
+
+echo
+echo "== 6. Queue watcher =="
+# Fallback for apps that write to ~/storage/downloads/ShareToTermux/queue.
+# The watcher picks up files the app's trigger did not handle.
+QLINE="bash \"\$HOME/Download/queue-process.sh\" --watch >/dev/null 2>&1 &"
+sed -i '/queue-process\.sh" --watch/d' "$HOME/.bashrc"
+echo "$QLINE" >> "$HOME/.bashrc"
+bash "$SCRIPT_DIR/queue-process.sh" --watch >/dev/null 2>&1 &
+echo "Queue watcher started."
 
 echo
 echo "Setup complete. Install the APKs from ~/storage/shared, then restart Termux."

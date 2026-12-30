@@ -1,8 +1,8 @@
 #!/data/data/com.termux/files/usr/bin/sh
 # Processes queue files that apps write to shared storage.
 #
-#   sh ~/queue-process.sh <file.txt>   handle one file (sent by an app's trigger)
-#   sh ~/queue-process.sh --watch      check the queue every 5 seconds (fallback)
+#   sh ~/Download/queue-process.sh <file.txt>   handle one file (sent by an app's trigger)
+#   sh ~/Download/queue-process.sh --watch      check the queue every 5 seconds (fallback)
 #
 # Each file is claimed by moving it from queue/ to claimed/. A rename is
 # atomic, so the trigger and the watcher can never both process the same file:
@@ -37,6 +37,12 @@ process_one() {
 
 if [ "$1" = "--watch" ]; then
     MODE=watcher
+    # Only one watcher at a time: exit if another one is still running.
+    PIDFILE="$HOME/.queue-watch.pid"
+    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+        exit 0
+    fi
+    echo $$ > "$PIDFILE"
     log "watcher started"
     while :; do
         for f in "$QUEUE"/*.txt; do

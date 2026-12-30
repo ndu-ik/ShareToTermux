@@ -27,8 +27,7 @@ import java.util.Locale
  * Termux a command to run ~/queue-process.sh <name>.txt. If Termux refuses,
  * the file is still there and the watcher in Termux picks it up.
  *
- * Termux setup: termux-setup-storage once, and copy scripts/queue-process.sh
- * to ~/queue-process.sh. Set allow-external-apps = true (see README).
+ * Termux setup: scripts/setup.sh installs queue-process.sh in ~/Download. Set allow-external-apps = true (see README).
  */
 class MainActivity : Activity() {
 
@@ -106,7 +105,7 @@ class MainActivity : Activity() {
     private fun triggerTermux(fileName: String): Boolean {
         val intent = Intent(ACTION_RUN_COMMAND).apply {
             setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE)
-            putExtra(EXTRA_PATH, "$TERMUX_HOME/queue-process.sh")
+            putExtra(EXTRA_PATH, "$TERMUX_HOME/Download/queue-process.sh")
             putExtra(EXTRA_ARGUMENTS, arrayOf(fileName))
             putExtra(EXTRA_WORKDIR, TERMUX_HOME)
             putExtra(EXTRA_BACKGROUND, true)

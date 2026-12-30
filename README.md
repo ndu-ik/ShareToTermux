@@ -44,6 +44,7 @@ Files:
 | `ytq-ctl.sh` | terminal control: status, limits, pause, resume, retry, history |
 | `ter2.sh` | video downloader (interactive, or `--app` for the queue) |
 | `ter2-audio.sh` | audio downloader (interactive, or `--app` for the queue) |
+| `queue-process.sh` | processes queue files from the test app; `--watch` is the fallback |
 
 The config file `~/.yt-dlp-helper/ytq.conf` is created on first use:
 
