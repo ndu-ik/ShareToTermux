@@ -64,6 +64,11 @@ ytq_set_config() {
 YTQ_SHARED_CONF="$HOME/storage/downloads/ShareToTermux/config.txt"
 YTQ_CONF_SUM="$YTQ_HOME/config.sum"
 
+# Creates config.txt if it does not exist yet, with the current settings.
+ytq_ensure_config_file() {
+    [[ -f "$YTQ_SHARED_CONF" ]] || ytq_write_config_file
+}
+
 ytq_file_sum() {
     cksum "$1" | awk '{print $1, $2}'
 }

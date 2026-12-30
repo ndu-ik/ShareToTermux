@@ -19,6 +19,10 @@ RES_LIST="144,240,360,480,720,1080,2k,4k"
 dialog_text() { sed -n 's/.*"text": *"\([^"]*\)".*/\1/p' | head -n 1; }
 
 show() {
+    # No Termux:API app means no notification, so the settings file is the way to change things.
+    if ! timeout 5 termux-notification-list >/dev/null 2>&1; then
+        ytq_ensure_config_file
+    fi
     command -v termux-notification >/dev/null 2>&1 || { echo "termux-notification not found (install termux-api)." >&2; return 1; }
     ytq_load_config
     ytq_lock; ytq_load; ytq_unlock
@@ -49,7 +53,7 @@ pick() {
     command -v termux-dialog >/dev/null 2>&1 || { echo "termux-dialog not found (install termux-api)." >&2; return 1; }
     # Without the Termux:API app the popups never open, so check it first.
     timeout 5 termux-notification-list >/dev/null 2>&1 \
-        || { echo "The Termux:API app is not responding. Install it, then try again." >&2; return 1; }
+        || { ytq_ensure_config_file; echo "The Termux:API app is not responding. Install it, or change settings in Download/ShareToTermux/config.txt." >&2; return 1; }
     ytq_load_config
 
     local res q
