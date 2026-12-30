@@ -55,6 +55,70 @@ ytq_set_config() {
     grep -v "^${key}=" "$YTQ_CONF" > "$tmp" || true
     echo "${key}=${val}" >> "$tmp"
     mv "$tmp" "$YTQ_CONF"
+    ytq_write_config_file
+}
+
+# ---- user config file in the shared ShareToTermux folder ----------------------
+# config.txt lets the user change resolution, MKV and the queue size without the
+# Termux:API app. It is written from ytq.conf, and read back when it changes.
+YTQ_SHARED_CONF="$HOME/storage/downloads/ShareToTermux/config.txt"
+YTQ_CONF_SUM="$YTQ_HOME/config.sum"
+
+ytq_file_sum() {
+    cksum "$1" | awk '{print $1, $2}'
+}
+
+ytq_write_config_file() {
+    [[ -d "$HOME/storage/downloads" ]] || return 0
+    mkdir -p "$(dirname "$YTQ_SHARED_CONF")"
+    ytq_load_config
+    cat > "$YTQ_SHARED_CONF" <<CONF
+# Share to Termux settings. Change a value, save, and it applies within a few seconds.
+#   resolution: 144, 240, 360, 480, 720, 1080, 2k or 4k
+#   mkv:        on converts videos to MKV; off keeps MP4
+#   queue:      how many downloads run at once, for audio and video (a whole number above 0)
+resolution=${RESOLUTION}
+mkv=$([[ "$MKV" == 1 ]] && echo on || echo off)
+queue=${QUEUE_VIDEO}
+CONF
+    ytq_file_sum "$YTQ_SHARED_CONF" > "$YTQ_CONF_SUM"
+}
+
+# Applies config.txt to ytq.conf when the file has changed since last time.
+ytq_apply_config_file() {
+    [[ -f "$YTQ_SHARED_CONF" ]] || return 0
+    local now; now="$(ytq_file_sum "$YTQ_SHARED_CONF")"
+    [[ "$now" == "$(cat "$YTQ_CONF_SUM" 2>/dev/null)" ]] && return 0
+
+    local key val res="" mkv="" q=""
+    while IFS='=' read -r key val; do
+        key="${key//[[:space:]]/}"; val="${val//[[:space:]]/}"; val="${val%$'\r'}"
+        case "$key" in
+            resolution) res="$val" ;;
+            mkv) mkv="$val" ;;
+            queue) q="$val" ;;
+        esac
+    done < <(grep -v '^[[:space:]]*#' "$YTQ_SHARED_CONF")
+
+    case "$res" in
+        144|240|360|480|720|1080|2k|2K|4k|4K)
+            ytq_set_config RESOLUTION "$(echo "$res" | tr 'K' 'k')" ;;
+        *) [[ -n "$res" ]] && echo "config.txt: resolution '$res' not valid (use 144, 240, 360, 480, 720, 1080, 2k or 4k)" >&2 ;;
+    esac
+    case "$mkv" in
+        on|ON|On) ytq_set_config MKV 1 ;;
+        off|OFF|Off) ytq_set_config MKV 0 ;;
+        *) [[ -n "$mkv" ]] && echo "config.txt: mkv '$mkv' not valid (use on or off)" >&2 ;;
+    esac
+    if [[ "$q" =~ ^[1-9][0-9]*$ ]]; then
+        ytq_set_config QUEUE_AUDIO "$q"
+        ytq_set_config QUEUE_VIDEO "$q"
+    else
+        [[ -n "$q" ]] && echo "config.txt: queue '$q' not valid (use a whole number above 0)" >&2
+    fi
+
+    # Record the file as seen, so it is not applied again until it changes.
+    ytq_file_sum "$YTQ_SHARED_CONF" > "$YTQ_CONF_SUM"
 }
 
 # ---- ids and labels -----------------------------------------------------------

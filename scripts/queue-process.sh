@@ -18,6 +18,8 @@ CLAIMED="$BASE/claimed"
 LOG="$HOME/queue-process.log"
 
 mkdir -p "$QUEUE" "$CLAIMED"
+# The shared settings (ytq.conf, config.txt) live in ytq-lib.sh.
+source "$HOME/Download/ytq-lib.sh"
 
 log() {
     echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG"
@@ -55,6 +57,7 @@ if [ "${1:-}" = "--watch" ]; then
     echo $$ > "$PIDFILE"
     log "watcher started"
     while :; do
+        ytq_apply_config_file >> "$LOG" 2>&1
         for f in "$QUEUE"/*.txt; do
             [ -e "$f" ] || continue
             process_one "$(basename "$f")"
