@@ -37,7 +37,7 @@ process_one() {
     first="$(head -n 1 "$CLAIMED/$name")"
     if [ "$first" = "ytq-add" ]; then
         mapfile -t ARGS < <(tail -n +2 "$CLAIMED/$name")
-        bash "$HOME/Download/ytq-add.sh" "${ARGS[@]}" >> "$LOG" 2>&1
+        YTQ_QUIET_DUPLICATE=1 bash "$HOME/Download/ytq-add.sh" "${ARGS[@]}" >> "$LOG" 2>&1
         log "ran ytq-add via $MODE for $name: ${ARGS[*]}"
     else
         log "processed $name via $MODE: $(cat "$CLAIMED/$name")"

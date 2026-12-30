@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.util.Log
 import android.provider.MediaStore
 import android.widget.Toast
 import java.io.File
@@ -20,9 +21,11 @@ import java.util.Locale
  * Shared logic for the share targets. A subclass gets the shared link in
  * onLinkShared() and calls enqueue() with the arguments for ytq-add.sh.
  *
- * enqueue() writes a job file to Download/ShareToTermux/queue/, then asks
- * Termux to process it right away. If Termux refuses, the file stays in the
- * queue and the watcher in Termux picks it up. Nothing opens a Termux window.
+ * enqueue() does two things:
+ *  1. Asks Termux to run ytq-add.sh with the arguments right away.
+ *  2. After a delay, writes the same job to Download/ShareToTermux/queue/.
+ *     The watcher in Termux adds it. If step 1 worked, ytq-add.sh already
+ *     has the job, so the watcher ignores the file.
  *
  * Job file format: first line "ytq-add", then one argument per line.
  */
@@ -64,7 +67,7 @@ abstract class BaseShareActivity : Activity() {
             needed += TERMUX_PERMISSION
         }
         if (needed.isEmpty()) {
-            submit(args)
+            dispatch(args)
             finish()
         } else {
             pendingArgs = args
@@ -79,39 +82,41 @@ abstract class BaseShareActivity : Activity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == REQ_PERMISSIONS) {
-            // Without Termux access the job is still written, for the watcher.
-            pendingArgs?.let { submit(it) }
+            pendingArgs?.let { dispatch(it) }
         }
         finish()
     }
 
-    /** Writes the job file, then asks Termux to process it. */
-    private fun submit(args: Array<String>) {
-        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date())
-        val fileName = "job-$stamp.txt"
-        val content = buildString {
-            append(JOB_HEADER).append('\n')
-            args.forEach { append(it).append('\n') }
-        }
-        try {
-            writeQueueFile(fileName, content)
-        } catch (e: Exception) {
-            toast("Could not write to the queue folder: ${e.message}")
-            return
-        }
-        if (triggerTermux(fileName)) {
-            toast("Added to the queue.")
-        } else {
-            toast("Saved. Termux is not reachable, so the watcher will add it.")
-        }
+    /**
+     * Sends the command, then writes the queue file after a delay. If the
+     * command could not be sent, the queue file is written at once.
+     */
+    private fun dispatch(args: Array<String>) {
+        val sent = sendCommand(args)
+        toast(
+            if (sent) "Sent to Termux."
+            else "Could not reach Termux. The watcher will add it."
+        )
+        val delayMs = if (sent) QUEUE_DELAY_MS else 0L
+        Thread {
+            try {
+                Thread.sleep(delayMs)
+                writeJob(args)
+            } catch (e: Exception) {
+                Log.e(TAG, "Could not write the queue file", e)
+            }
+        }.start()
     }
 
-    /** Asks Termux to run queue-process.sh on the job file. Returns false if Termux refused. */
-    private fun triggerTermux(fileName: String): Boolean {
+    /** Asks Termux to run ytq-add.sh with the arguments. Returns false if Termux refused. */
+    private fun sendCommand(args: Array<String>): Boolean {
+        if (checkSelfPermission(TERMUX_PERMISSION) != PackageManager.PERMISSION_GRANTED) {
+            return false
+        }
         val intent = Intent(ACTION_RUN_COMMAND).apply {
             setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE)
-            putExtra(EXTRA_PATH, "$TERMUX_HOME/Download/queue-process.sh")
-            putExtra(EXTRA_ARGUMENTS, arrayOf(fileName))
+            putExtra(EXTRA_PATH, ADD_SCRIPT)
+            putExtra(EXTRA_ARGUMENTS, args)
             putExtra(EXTRA_WORKDIR, TERMUX_HOME)
             putExtra(EXTRA_BACKGROUND, true)
         }
@@ -123,6 +128,16 @@ abstract class BaseShareActivity : Activity() {
         } catch (e: ActivityNotFoundException) {
             false
         }
+    }
+
+    /** Writes the job to the queue folder. */
+    private fun writeJob(args: Array<String>) {
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US).format(Date())
+        val content = buildString {
+            append(JOB_HEADER).append('\n')
+            args.forEach { append(it).append('\n') }
+        }
+        writeQueueFile("job-$stamp.txt", content)
     }
 
     /** Android 10+: MediaStore, no storage permission needed. Android 9 and older: direct file. */
@@ -167,8 +182,13 @@ abstract class BaseShareActivity : Activity() {
         private const val REQ_PERMISSIONS = 1
 
         private const val TERMUX_HOME = "/data/data/com.termux/files/home"
+        private const val ADD_SCRIPT = "$TERMUX_HOME/Download/ytq-add.sh"
         private const val QUEUE_DIR = "ShareToTermux/queue"
         const val JOB_HEADER = "ytq-add"
+
+        // Time to let the command run before the queue file appears.
+        private const val QUEUE_DELAY_MS = 20_000L
+        private const val TAG = "ShareToTermux"
 
         private val URL_REGEX = Regex("""https?://[^\s]+""")
     }

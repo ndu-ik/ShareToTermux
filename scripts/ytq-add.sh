@@ -47,6 +47,8 @@ ytq_lock
 ytq_load
 if [[ -n "${Q_STATE[$key]+x}" ]]; then
     ytq_unlock
+    # The watcher sets this when it sees a job the command already added.
+    if [[ "${YTQ_QUIET_DUPLICATE:-}" == 1 ]]; then exit 0; fi
     echo "Already in the queue: $key"
     ytq_notify "$key" "$(ytq_label "$mode") already queued" "$url"
     exit 0
