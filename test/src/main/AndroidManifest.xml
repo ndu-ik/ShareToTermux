@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Lets this app ask Termux to run a command. Termux must also have
-         allow-external-apps=true in ~/.termux/termux.properties. -->
-    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
+    <!-- Android 9 and older only: write to shared Downloads. Newer Android uses MediaStore. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
 
     <application
         android:allowBackup="false"

@@ -1,28 +1,28 @@
 package com.ndu.sharetotermux.test
 
 import android.Manifest
-import android.app.Activity
-import android.content.ActivityNotFoundException
-import android.content.Intent
+import android.content.ContentValues
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
+import android.app.Activity
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * Test app: asks Termux to write a small file into its home directory.
+ * Test app: writes a queue file into normal shared storage (Downloads).
  *
- * Termux setup (inside Termux):
- *   mkdir -p ~/.termux
- *   echo "allow-external-apps = true" >> ~/.termux/termux.properties
- *   termux-reload-settings
- *
- * Then tap the button and check ~/external_access_test.txt in Termux.
+ * Each tap writes one file to Download/ShareToTermux/queue/.
+ * In Termux, run termux-setup-storage once, then the file appears at
+ * ~/storage/downloads/ShareToTermux/queue/.
  */
 class MainActivity : Activity() {
 
@@ -33,7 +33,7 @@ class MainActivity : Activity() {
 
         status = TextView(this).apply { setPadding(32, 32, 32, 32) }
         val button = Button(this).apply {
-            text = "Write test file in Termux"
+            text = "Write queue file"
             setOnClickListener { onWriteClicked() }
         }
         setContentView(LinearLayout(this).apply {
@@ -45,10 +45,14 @@ class MainActivity : Activity() {
     }
 
     private fun onWriteClicked() {
-        if (checkSelfPermission(TERMUX_PERMISSION) == PackageManager.PERMISSION_GRANTED) {
-            sendToTermux()
+        // Android 9 and older need the storage permission. Android 10+ does not
+        // for files this way (MediaStore).
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQ_STORAGE)
         } else {
-            requestPermissions(arrayOf(TERMUX_PERMISSION), REQ_PERMISSION)
+            writeQueueFile()
         }
     }
 
@@ -58,36 +62,58 @@ class MainActivity : Activity() {
         grantResults: IntArray
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == REQ_PERMISSION) {
+        if (requestCode == REQ_STORAGE) {
             if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
-                sendToTermux()
+                writeQueueFile()
             } else {
-                report("Permission denied. Grant the Termux RUN_COMMAND permission and try again.")
+                report("Storage permission denied.")
             }
         }
     }
 
-    private fun sendToTermux() {
-        val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date())
-        val line = "Written by Termux Access Test at $timestamp"
-        // Single quotes keep the shell from expanding anything in the text.
-        val script = "printf '%s\\n' '$line' > $TERMUX_HOME/$TEST_FILE"
-
-        val intent = Intent(ACTION_RUN_COMMAND).apply {
-            setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE)
-            putExtra(EXTRA_PATH, TERMUX_SH)
-            putExtra(EXTRA_ARGUMENTS, arrayOf("-c", script))
-            putExtra(EXTRA_WORKDIR, TERMUX_HOME)
-            putExtra(EXTRA_BACKGROUND, true)
-        }
+    private fun writeQueueFile() {
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val fileName = "test-$stamp.txt"
+        val content = "Written by Termux Access Test at $stamp\n"
         try {
-            startService(intent)
-            report("Command sent. Check ~/$TEST_FILE in Termux.")
-        } catch (e: SecurityException) {
-            report("Blocked. Set allow-external-apps = true in Termux and run termux-reload-settings.")
-        } catch (e: ActivityNotFoundException) {
-            report("Termux not found. Install Termux and try again.")
+            val where = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                writeWithMediaStore(fileName, content)
+            } else {
+                writeLegacy(fileName, content)
+            }
+            report("Wrote $where")
+        } catch (e: Exception) {
+            report("Write failed: ${e.message}")
         }
+    }
+
+    /** Android 10+: write into Downloads through MediaStore, no storage permission needed. */
+    private fun writeWithMediaStore(fileName: String, content: String): String {
+        val relativePath = "${Environment.DIRECTORY_DOWNLOADS}/$QUEUE_DIR"
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+            put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+            put(MediaStore.Downloads.RELATIVE_PATH, relativePath)
+            put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val resolver = contentResolver
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: throw IllegalStateException("MediaStore insert returned null")
+        resolver.openOutputStream(uri)?.use { it.write(content.toByteArray()) }
+            ?: throw IllegalStateException("could not open output stream")
+        values.clear()
+        values.put(MediaStore.Downloads.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+        return "Download/$QUEUE_DIR/$fileName"
+    }
+
+    /** Android 9 and older: write directly to the public Downloads folder. */
+    @Suppress("DEPRECATION")
+    private fun writeLegacy(fileName: String, content: String): String {
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), QUEUE_DIR)
+        if (!dir.exists() && !dir.mkdirs()) throw IllegalStateException("could not create folder")
+        File(dir, fileName).writeText(content)
+        return "Download/$QUEUE_DIR/$fileName"
     }
 
     private fun report(message: String) {
@@ -96,19 +122,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
-        private const val TERMUX_PACKAGE = "com.termux"
-        private const val TERMUX_RUN_COMMAND_SERVICE = "com.termux.app.RunCommandService"
-        private const val ACTION_RUN_COMMAND = "com.termux.RUN_COMMAND"
-        private const val EXTRA_PATH = "com.termux.RUN_COMMAND_PATH"
-        private const val EXTRA_ARGUMENTS = "com.termux.RUN_COMMAND_ARGUMENTS"
-        private const val EXTRA_WORKDIR = "com.termux.RUN_COMMAND_WORKDIR"
-        private const val EXTRA_BACKGROUND = "com.termux.RUN_COMMAND_BACKGROUND"
-
-        private const val TERMUX_PERMISSION = "com.termux.permission.RUN_COMMAND"
-        private const val REQ_PERMISSION = 1
-
-        private const val TERMUX_HOME = "/data/data/com.termux/files/home"
-        private const val TERMUX_SH = "/data/data/com.termux/files/usr/bin/sh"
-        private const val TEST_FILE = "external_access_test.txt"
+        private const val REQ_STORAGE = 1
+        private const val QUEUE_DIR = "ShareToTermux/queue"
     }
 }
