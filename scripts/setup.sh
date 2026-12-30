@@ -104,7 +104,7 @@ fi
 
 echo
 echo "== 5. Notification panel =="
-LINE="bash \"\$HOME/Download/ytq-panel.sh\" show >/dev/null 2>&1; bash \"\$HOME/Download/ytq-panel.sh\" watch >/dev/null 2>&1 &"
+LINE="( bash \"\$HOME/Download/ytq-panel.sh\" show; bash \"\$HOME/Download/ytq-panel.sh\" watch ) >/dev/null 2>&1 &"
 touch "$HOME/.bashrc"
 sed -i '/ytq-panel\.sh" \(show\|watch\)/d' "$HOME/.bashrc"
 echo "$LINE" >> "$HOME/.bashrc"

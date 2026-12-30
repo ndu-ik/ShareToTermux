@@ -137,7 +137,7 @@ ytq_history() {  # key state
 # Needs the Termux:API app and the termux-api package. Silently skipped without them.
 ytq_notify() {  # id-suffix  title  text
     command -v termux-notification >/dev/null 2>&1 || return 0
-    termux-notification --id "ytq-$1" --title "$2" --content "$3" >/dev/null 2>&1 || true
+    timeout 5 termux-notification --id "ytq-$1" --title "$2" --content "$3" >/dev/null 2>&1 || true
 }
 
 # ---- worker ---------------------------------------------------------------------

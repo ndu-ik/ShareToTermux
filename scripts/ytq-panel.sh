@@ -37,7 +37,7 @@ show() {
 
     local mkv_label="off"
     [[ "$MKV" == 1 ]] && mkv_label="on"
-    termux-notification --id "$NOTE_ID" --ongoing \
+    timeout 5 termux-notification --id "$NOTE_ID" --ongoing \
         --title "Video ${RESOLUTION}p · queue ${QUEUE_VIDEO}  |  Audio · queue ${QUEUE_AUDIO}  |  MKV ${mkv_label}" \
         --content "Video: ${vr} downloading, ${va} waiting  ·  Audio: ${ar} downloading, ${aa} waiting" \
         --action "bash '$YTQ_BIN/ytq-panel.sh' pick" \
@@ -56,14 +56,14 @@ pick() {
     q="$(termux-dialog text -t "Queue limit for audio and video" -i "$QUEUE_VIDEO" -n | dialog_text)"
     [[ -z "$q" ]] && q="$QUEUE_VIDEO"
     if ! [[ "$q" =~ ^[1-9][0-9]*$ ]]; then
-        termux-toast "Queue limit must be a whole number above 0." 2>/dev/null
+        timeout 5 termux-toast "Queue limit must be a whole number above 0." 2>/dev/null
         return 1
     fi
 
     ytq_set_config RESOLUTION "$res"
     ytq_set_config QUEUE_AUDIO "$q"
     ytq_set_config QUEUE_VIDEO "$q"
-    termux-toast "Resolution ${res}p, queue ${q} for audio and video." 2>/dev/null
+    timeout 5 termux-toast "Resolution ${res}p, queue ${q} for audio and video." 2>/dev/null
     show
 }
 
@@ -71,10 +71,10 @@ toggle_mkv() {
     ytq_load_config
     if [[ "$MKV" == 1 ]]; then
         ytq_set_config MKV 0
-        termux-toast "MKV conversion off (MP4 kept)" 2>/dev/null
+        timeout 5 termux-toast "MKV conversion off (MP4 kept)" 2>/dev/null
     else
         ytq_set_config MKV 1
-        termux-toast "MKV conversion on" 2>/dev/null
+        timeout 5 termux-toast "MKV conversion on" 2>/dev/null
     fi
     show
 }
@@ -86,7 +86,7 @@ watch() {
     flock -n 7 || return 0
     command -v termux-notification-list >/dev/null 2>&1 || { echo "termux-notification-list not found (install termux-api)." >&2; return 1; }
     while true; do
-        if ! termux-notification-list 2>/dev/null | grep -q "\"id\": *\"$NOTE_ID\""; then
+        if ! timeout 5 termux-notification-list 2>/dev/null | grep -q "\"id\": *\"$NOTE_ID\""; then
             show >/dev/null 2>&1
         fi
         sleep "${PANEL_CHECK_EVERY:-30}"
